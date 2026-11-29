@@ -1,0 +1,19 @@
+# Build output
+/target/
+/prototypes/*/target/
+/examples/*/target/
+website/node_modules/
+website/dist/
+website/local/
+__pycache__/
+
+# Never commit game files or anything taken from them, or local evidence.
+# The publishing check (tools/check_publish_policy.py) enforces this in CI.
+*.exe
+*.dll
+*.pdb
+*.rpf
+*.jsonl
+local/
+body-shapes.json
+teleports.json

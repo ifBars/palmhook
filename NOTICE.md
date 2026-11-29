@@ -1,0 +1,42 @@
+# Notice and credits
+
+Palmhook is licensed GPL-3.0-or-later (see [LICENSE](LICENSE)). It builds on the work below.
+
+## Runtimes
+
+Palmhook does not run the game by itself. It plugs into PC translation layers for the Xbox build, and its host code was first written inside them.
+
+- **ScarlettPort** by ZigZagBoi1, https://github.com/ZigZagBoi1/ScarlettPort (GPL-3.0-or-later). `crates/palmhook-host` and `crates/palmhook-overlay-d3d12` were ported from ScarlettPort's `scarlett-mods`, `scarlett-modio` and `scarlett-gpu` mod layer, which were developed against ScarlettPort. `adapters/scarlettport` modifies ScarlettPort.
+- **The VIctory lineage**, whose engine code the adapters live in and derive from:
+  - VIctory by Marvisak, https://github.com/Marvisak/VIctory
+  - fxceless's fork of VIctory
+  - cool_fox's work on the lineage
+  - foxhound by readmet3xt-lab, https://github.com/readmet3xt-lab/foxhound
+  - VIctory-NVIDIA by trustno1-coder, https://github.com/trustno1-coder/VIctory-NVIDIA (GPL-3.0-or-later). `adapters/victory-nvidia` modifies VIctory-NVIDIA.
+
+Check each project's repository for its current licence and authors. The adapter patches are offered under the licence of the runtime they modify, GPL-3.0-or-later.
+
+## Inspiration
+
+- **FiveM** (Cfx.re), for its native reference and the checked call-by-hash API (`Citizen.InvokeNative`) that Palmhook's `invoke_native` follows.
+- **ScriptHookV** by Alexander Blade, for the model of a native script hook with a per-frame script callback and the convention of community hash lists.
+
+No code from either project is included.
+
+## Native types
+
+`tools/gen_named_natives.py` types natives from **alloc8or's rdr3-nativedb-data**, https://github.com/alloc8or/rdr3-nativedb-data, matched by name. That repository publishes no licence file, and describes itself as "strictly for educational purposes". Palmhook does not include its `natives.json`; the generator takes it as an input path that you download yourself. The 913 generated entries in `crates/palmhook/src/catalog.rs` carry native names and parameter kinds derived from it, fitted to this build's cells and checked against the executable.
+
+## Fonts
+
+The website ships Overpass and Overpass Mono, each with its SIL Open Font License 1.1 text in `website/src/assets/`.
+
+The mod menu ships no fonts. It reads Bahnschrift and Segoe UI from the Windows fonts folder at run time.
+
+## Rust and JavaScript dependencies
+
+Crates and packages are listed in `Cargo.lock` and `website/bun.lock`, each under its own licence. `templates/hello-mod` uses the `font8x8` crate (MIT; glyph data in the public domain).
+
+## Game
+
+Grand Theft Auto VI is © Rockstar Games and Take-Two Interactive. This repository contains no game files. It contains native names and hashes, wrapper addresses (RVAs) and argument layouts found by static analysis of the executable, and names and hashes of game data entries. See [docs/legal.md](docs/legal.md).
