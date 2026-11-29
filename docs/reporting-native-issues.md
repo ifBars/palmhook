@@ -9,7 +9,7 @@ Use the **Native not working** issue form. This page explains each field and how
 | Field | Where to find it |
 | --- | --- |
 | Native name and hash | The name as in the SDK (`SET_ENTITY_HEALTH`) and its 64-bit hash. The trace has both. |
-| Runtime and version | For example ScarlettPort 0.5.7 with the Palmhook adapter, or VIctory-NVIDIA at `63b902f`. The menu receipt's `host` field has the name and version. |
+| Runtime and version | For example ScarlettPort 0.5.7 with the Palmhook adapter, or VIctory-NVIDIA v2026.11.28.03 (`f4608f0`). The menu receipt's `host` field has the name and version. |
 | Game build hash | The `build` field of the hook receipt. Supported: `b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93`. |
 | Mod and SDK version | Your mod's name and version, and the Palmhook tag or commit it was built with. |
 | The call | The arguments you passed, as code or as the trace's `args`. |
