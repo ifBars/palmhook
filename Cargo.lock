@@ -606,6 +606,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "palmhook-victory"
+version = "0.1.1"
+dependencies = [
+ "anyhow",
+ "palmhook-host",
+ "palmhook-overlay-d3d12",
+ "windows",
+]
+
+[[package]]
 name = "parking_lot"
 version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

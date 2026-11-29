@@ -1,0 +1,29 @@
+[package]
+name = "palmhook-victory"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Palmhook as one DLL in VIctory-NVIDIA's mods folder, through the runtime's victory_mod_* exports (prototype)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+palmhook-host = { path = "../palmhook-host" }
+palmhook-overlay-d3d12 = { path = "../palmhook-overlay-d3d12" }
+anyhow = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_System_LibraryLoader",
+] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
