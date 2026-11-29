@@ -1,31 +1,65 @@
 name: Runtime or adapter request
-description: Ask for Palmhook support in another runtime or runtime version, or report an adapter problem.
+description: Ask for Palmhook support for another runtime, fork or runtime version, or report an adapter problem.
 title: "[runtime] "
 labels: ["runtime"]
+# The field ids below are part of the installer's interface: `palmhook-setup`
+# fills this form through query parameters named after them (runtime, repo,
+# version, sha256, exe). Do not rename them without changing
+# crates/palmhook-setup/src/request.rs; its tests read this file.
 body:
   - type: markdown
     attributes:
       value: |
-        Palmhook supports runtimes through a small adapter (see [Other runtimes](https://github.com/ifBars/palmhook/blob/main/docs/install/other-forks.md)). Runtime maintainers are welcome to merge it directly.
-        We cannot help anyone obtain the game or a runtime.
+        Run `palmhook-setup --request "<original runtime exe>"` to get a link with the file name and SHA-256 already entered. Fill in the source repository and release tag or commit before submitting.
+
+        What we need and why is in [Request a runtime](https://github.com/ifBars/palmhook/blob/main/docs/install/request-a-runtime.md). Runtime maintainers can also merge the adapter themselves: see [Other runtimes](https://github.com/ifBars/palmhook/blob/main/docs/install/other-forks.md).
+
+        We cannot help anyone obtain the game or a runtime. Do not attach the runtime's exe, game files or screenshots of the game.
   - type: input
     id: runtime
     attributes:
-      label: Runtime
-      placeholder: Name and repository URL
+      label: Runtime name
+      description: The runtime or fork, as its project calls it.
+      placeholder: ScarlettPort, VIctory-NVIDIA, ...
+    validations:
+      required: true
+  - type: input
+    id: repo
+    attributes:
+      label: Repository URL
+      description: Where the runtime's source is published. Palmhook can only build runtimes whose source is public under a licence that allows it.
+      placeholder: https://github.com/owner/runtime
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Version, tag or commit
+      description: The release you downloaded, or the commit you built. A release page link is fine.
+      placeholder: 0.5.8, v2026.11.28.01 or a commit hash
     validations:
       required: true
   - type: input
-    id: sha
+    id: sha256
     attributes:
-      label: SHA-256 of the runtime executable
-      description: "PowerShell: Get-FileHash <exe> -Algorithm SHA256"
+      label: SHA-256 of the runtime's exe
+      description: "The installer finds your version by this. palmhook-setup prints it; or in PowerShell: Get-FileHash <exe> -Algorithm SHA256"
+      placeholder: 64 hexadecimal digits
+    validations:
+      required: true
+  - type: input
+    id: exe
+    attributes:
+      label: Exe file name
+      placeholder: ScarlettPort-Runtime.exe, victory.exe, ...
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and Windows version
+      description: Where you would test a build.
+      placeholder: RTX 3060 Ti, Windows 10 22H2
   - type: dropdown
     id: maintainer
     attributes:
@@ -35,8 +69,14 @@ body:
         - "Yes"
     validations:
       required: true
+  - type: checkboxes
+    id: can-test
+    attributes:
+      label: Testing
+      options:
+        - label: I can test builds on my PC and report what I see, as text (no game images).
   - type: textarea
     id: notes
     attributes:
       label: Notes
-      description: Does it derive from ScarlettPort or the VIctory lineage? Anything known about its loader, presenter or input layer.
+      description: Does it derive from ScarlettPort or the VIctory lineage? Did the game run on it before? Anything known about its loader, presenter or input layer. For an adapter problem, what happened and the console output as text.

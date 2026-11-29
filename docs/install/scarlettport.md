@@ -11,18 +11,15 @@ Palmhook checks the game executable by its hash. Any other game version is refus
 
 ## Install with palmhook-setup
 
-> Coming with the first release. This section describes how it will work. Until then, use the manual install below.
+1. Close ScarlettPort. Download `palmhook-setup.exe` from the [releases page](https://github.com/ifBars/palmhook/releases) when available.
+2. Drop the original `ScarlettPort-Runtime.exe` onto the installer. Setup matches its SHA-256 and installs `scarlett-palmhook.exe` beside it.
+3. In ScarlettPort's launcher, open **Settings → Runtime → Local build** and choose `scarlett-palmhook.exe`. If you launch from the command line, pass your usual arguments to `Play with Palmhook.cmd`.
 
-1. Download `palmhook-setup.exe` from the [releases page](https://github.com/ifBars/palmhook/releases).
-2. Run it. It finds your ScarlettPort folder and identifies the version by the SHA-256 of `scarlett.exe`.
-3. It downloads the Palmhook-enabled `scarlett.exe` built for that version and places it beside the original as a separate file. The original stays untouched.
-4. It creates the `mods` folder, installs the mod menu and adds a "Play with mods" shortcut.
-
-Start the game from "Play with mods". Running the installer again updates or repairs the install. An unknown ScarlettPort version is refused with a link to request support. The design is in [the installer notes](../../installer/README.md).
+Running setup again updates or repairs the installation. If it does not recognize your executable, see [Request a runtime](request-a-runtime.md). For local release folders, see [Palmhook setup](../../installer/README.md).
 
 ## Manual install (advanced)
 
-This builds the Palmhook-enabled runtime from source. Players will not need it once the installer is out.
+Use these steps to build the Palmhook-enabled runtime from source.
 
 1. Install Rust (rustup) and Git. Follow ScarlettPort's own build instructions for anything else it needs.
 2. Build ScarlettPort with the adapter:
@@ -104,4 +101,4 @@ If something is wrong, see the [FAQ](../faq.md).
 
 ## Remove
 
-Delete the mod DLLs from `mods`, or start the original ScarlettPort build. Palmhook changes no game files and nothing outside the runtime folder.
+Switch the launcher back to its original runtime build. If you installed with setup, run `palmhook-setup.exe --uninstall "<runtime folder>"`. For a manual install, remove the files you copied into `mods`.

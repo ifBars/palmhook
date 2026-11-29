@@ -3,6 +3,7 @@ use std::{
     error::Error,
     fmt,
     io::{Cursor, Read, Seek},
+    path::{Path, PathBuf},
 };
 
 use serde::Deserialize;
@@ -47,8 +48,11 @@ struct Manifest {
     entry: String,
 }
 
-pub(crate) struct LuaSource {
+/// One Lua mod, read into memory.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LuaSource {
     pub id: String,
+    pub version: String,
     pub source: String,
 }
 
@@ -85,14 +89,10 @@ impl ModBundle {
             let path = format!("packages/{}.zip", expected.id);
             let bytes = entry(&mut bundle, &path, MAX_PACKAGE)?;
             let mut package = archive(&bytes, &path)?;
-            let manifest: Manifest =
-                serde_json::from_slice(&entry(&mut package, "mod.json", MAX_MANIFEST)?)
-                    .map_err(|err| BundleError(format!("Invalid mod.json in {path}: {err}")))?;
-            if manifest.schema != 1
-                || manifest.id != expected.id
+            let manifest = manifest(&entry(&mut package, "mod.json", MAX_MANIFEST)?, &path)?;
+            if manifest.id != expected.id
                 || manifest.version != expected.version
                 || manifest.language != expected.language
-                || !matches!(manifest.kind.as_str(), "starter" | "script")
             {
                 return Err(BundleError(format!(
                     "The manifest for {} does not match its profile record.",
@@ -103,32 +103,60 @@ impl ModBundle {
                 skipped.push(format!("{} ({})", manifest.id, manifest.language));
                 continue;
             }
-            let executable = manifest.entry.ends_with(".lua")
-                && manifest.entry.split('/').all(|part| {
-                    !part.is_empty()
-                        && part != "."
-                        && part != ".."
-                        && part
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-                });
-            if !executable {
-                return Err(BundleError(format!(
-                    "{} needs a relative Lua entry file.",
-                    manifest.id
-                )));
-            }
-            let source = String::from_utf8(entry(&mut package, &manifest.entry, MAX_SCRIPT)?)
-                .map_err(|err| {
-                    BundleError(format!("{} needs UTF-8 Lua source: {err}", manifest.id))
-                })?;
-            scripts.push(LuaSource {
-                id: manifest.id,
-                source,
-            });
+            let bytes = entry(&mut package, entry_path(&manifest)?, MAX_SCRIPT)?;
+            scripts.push(source(manifest, bytes)?);
         }
 
         Ok(Self { scripts, skipped })
+    }
+
+    /// Read one package ZIP: `mod.json` and its entry file at the top level.
+    /// A package in another language is reported as skipped.
+    pub fn read_package(reader: impl Read) -> Result<Self, BundleError> {
+        let data = bounded(reader, MAX_PACKAGE, "mod package")?;
+        Self::package(&data)
+    }
+
+    /// Read either kind of ZIP: a bundle (it has a `profile.json`) or a
+    /// single package (it has a `mod.json`).
+    pub fn read_any(reader: impl Read) -> Result<Self, BundleError> {
+        let data = bounded(reader, MAX_BUNDLE, "mod ZIP")?;
+        if archive(&data, "mod ZIP")?.by_name("profile.json").is_ok() {
+            Self::read(Cursor::new(data))
+        } else if data.len() > MAX_PACKAGE {
+            Err(BundleError(format!(
+                "mod package exceeds {MAX_PACKAGE} bytes."
+            )))
+        } else {
+            Self::package(&data)
+        }
+    }
+
+    fn package(data: &[u8]) -> Result<Self, BundleError> {
+        let mut package = archive(data, "mod package")?;
+        let manifest = manifest(
+            &entry(&mut package, "mod.json", MAX_MANIFEST)?,
+            "the package",
+        )?;
+        if !valid_id(&manifest.id) {
+            return Err(BundleError(format!("Invalid package ID: {}", manifest.id)));
+        }
+        if manifest.language != "lua" {
+            return Ok(Self {
+                scripts: Vec::new(),
+                skipped: vec![format!("{} ({})", manifest.id, manifest.language)],
+            });
+        }
+        let bytes = entry(&mut package, entry_path(&manifest)?, MAX_SCRIPT)?;
+        Ok(Self {
+            scripts: vec![source(manifest, bytes)?],
+            skipped: Vec::new(),
+        })
+    }
+
+    /// The Lua sources, in profile order.
+    pub fn into_scripts(self) -> Vec<LuaSource> {
+        self.scripts
     }
 
     pub fn lua_mod_count(&self) -> usize {
@@ -138,6 +166,84 @@ impl ModBundle {
     pub fn skipped(&self) -> &[String] {
         &self.skipped
     }
+}
+
+/// A loose mod folder: `mod.json` beside its entry file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderMod {
+    pub script: LuaSource,
+    /// The entry file that was read, for change detection.
+    pub entry: PathBuf,
+}
+
+/// Read a loose mod folder. `Ok(None)` when its manifest names another
+/// language. The same size limits apply as inside a ZIP.
+pub fn read_folder(folder: &Path) -> Result<Option<FolderMod>, BundleError> {
+    let read = |path: &Path, max: usize| {
+        let label = path.display().to_string();
+        let file = std::fs::File::open(path)
+            .map_err(|error| BundleError(format!("Cannot read {label}: {error}")))?;
+        bounded(file, max, &label)
+    };
+    let manifest_path = folder.join("mod.json");
+    let manifest = manifest(
+        &read(&manifest_path, MAX_MANIFEST)?,
+        &folder.display().to_string(),
+    )?;
+    if !valid_id(&manifest.id) {
+        return Err(BundleError(format!("Invalid package ID: {}", manifest.id)));
+    }
+    if manifest.language != "lua" {
+        return Ok(None);
+    }
+    let entry = folder.join(entry_path(&manifest)?);
+    let bytes = read(&entry, MAX_SCRIPT)?;
+    Ok(Some(FolderMod {
+        script: source(manifest, bytes)?,
+        entry,
+    }))
+}
+
+fn manifest(bytes: &[u8], place: &str) -> Result<Manifest, BundleError> {
+    let manifest: Manifest = serde_json::from_slice(bytes)
+        .map_err(|err| BundleError(format!("Invalid mod.json in {place}: {err}")))?;
+    if manifest.schema != 1 || !matches!(manifest.kind.as_str(), "starter" | "script") {
+        return Err(BundleError(format!(
+            "mod.json in {place} needs schema 1 and kind \"script\" or \"starter\"."
+        )));
+    }
+    Ok(manifest)
+}
+
+/// The manifest's entry, if it is a relative path to a Lua file.
+fn entry_path(manifest: &Manifest) -> Result<&str, BundleError> {
+    let executable = manifest.entry.ends_with(".lua")
+        && manifest.entry.split('/').all(|part| {
+            !part.is_empty()
+                && part != "."
+                && part != ".."
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        });
+    if executable {
+        Ok(&manifest.entry)
+    } else {
+        Err(BundleError(format!(
+            "{} needs a relative Lua entry file.",
+            manifest.id
+        )))
+    }
+}
+
+fn source(manifest: Manifest, bytes: Vec<u8>) -> Result<LuaSource, BundleError> {
+    let source = String::from_utf8(bytes)
+        .map_err(|err| BundleError(format!("{} needs UTF-8 Lua source: {err}", manifest.id)))?;
+    Ok(LuaSource {
+        id: manifest.id,
+        version: manifest.version,
+        source,
+    })
 }
 
 fn valid_id(id: &str) -> bool {

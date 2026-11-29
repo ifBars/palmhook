@@ -10,7 +10,7 @@ You need Rust (install it with rustup; the repository pins the toolchain in `rus
 
 ## 1. Create the crate
 
-Copy `templates/hello-mod` to a folder of your own, or start fresh:
+Create the crate beside your `palmhook` source checkout. If you keep the SDK elsewhere, adjust its dependency path in `Cargo.toml`.
 
 ```powershell
 cargo new --lib hello-mod
@@ -29,7 +29,7 @@ edition = "2024"
 crate-type = ["cdylib"]          # a DLL the runtime loads
 
 [dependencies]
-palmhook = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
+palmhook = { path = "../palmhook/crates/palmhook" }
 font8x8 = "0.3"                  # 8x8 glyphs for the panel text
 
 [profile.release]
@@ -176,4 +176,4 @@ If the panel does not appear:
 
 ## Lua
 
-The Lua host (`crates/palmhook-lua`) runs Lua mod bundles against the SDK's demo backend, in a terminal preview. It is not connected to a running game yet, so Lua mods cannot run in game today. See [Lua](lua.md).
+For a script you can edit without recompiling, copy the [Lua hello example](../examples/lua/hello) to `mods/lua/hello` and install the Lua companion. See [Lua](lua.md).

@@ -12,6 +12,8 @@ members = [
     "crates/palmhook-overlay-d3d12",
     "crates/palmhook-menu",
     "crates/palmhook-lua",
+    "crates/palmhook-lua-mod",
+    "crates/palmhook-setup",
     "templates/hello-mod",
 ]
 # Kept for reference; they do not build from this repository alone.

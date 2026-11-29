@@ -54,4 +54,4 @@ Not here. You need a legally owned copy of the game and a supported runtime from
 
 ## Is this safe?
 
-A mod is ordinary code running inside the game process with your user rights. Install mods only from people you trust, and build from source when you can. Palmhook checks that a mod matches the game build; it does not sandbox mods.
+Native mod DLLs run inside the game process with your Windows account’s permissions. Install DLLs from authors you trust. The Lua companion gives each script its own Lua state and limits its memory and execution. See the [Lua guide](lua.md) for the functions a script can use.

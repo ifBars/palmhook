@@ -104,15 +104,21 @@ const index = chrome(await Bun.file(join(source, "index.html")).text(), "home")
   .replaceAll("{{GAMEDATA_TOTAL}}", fmt(gameData.rows.filter((r) => r.n).length))
   .replace("<!-- EXAMPLES -->", () => examplesHtml)
   .replace("<!-- STARTER_TABS -->", () => starters.map(({ id, name }) => `<button type="button" id="tab-${id}" aria-controls="starter-${id}">${name}</button>`).join(""))
-  .replace("<!-- STARTER_PANELS -->", () => starters.map(({ id, name, tool, install, command }) => `
+  .replace("<!-- STARTER_PANELS -->", () => starters.map((starter) => {
+    const { id, name } = starter;
+    return `
         <section class="starter-panel" id="starter-${id}" aria-labelledby="label-${id}">
-          <div class="terminal-bar"><h3 id="label-${id}">${name} starter</h3><a href="${install}">Install ${tool} <span aria-hidden="true">↗</span></a></div>
+          <div class="terminal-bar"><h3 id="label-${id}">${name} starter</h3>${id === "rust"
+            ? `<a href="${starter.install}">Install ${starter.tool} <span aria-hidden="true">↗</span></a>`
+            : '<a href="docs/lua.html">Lua setup <span aria-hidden="true">↗</span></a>'}</div>
           <div class="terminal-body">
-            <p><strong>Download and extract the ZIP.</strong> Open a terminal in the extracted folder, then run:</p>
-            <p class="command"><span aria-hidden="true">$</span> <code id="run-${id}">${escape(command)}</code><button type="button" class="copy" data-copy="run-${id}" hidden>Copy command</button></p>
+            ${id === "rust" ? `<p>Extract the ZIP into a folder beside your Palmhook source checkout (named <code>palmhook</code>). Run this command in the extracted folder.</p>
+            <p class="command"><span aria-hidden="true">$</span> <code id="run-${id}">${escape(starter.command)}</code><button type="button" class="copy" data-copy="run-${id}" hidden>Copy command</button></p>`
+            : "<p>Extract the ZIP into <code>mods/lua/hello</code> with <code>palmhook_lua.dll</code> in <code>mods</code>.</p>"}
             <a class="button primary" href="downloads/${id}-starter.zip" download>Download ${name} starter <span aria-hidden="true">↓</span></a>
           </div>
-        </section>`).join("\n"));
+        </section>`;
+  }).join("\n"));
 
 // Native explorer.
 const chips = [
@@ -196,6 +202,7 @@ await Bun.write(join(root, "local", "natives.generated.json"), JSON.stringify(ex
 const docs = await loadDocs(join(repo, "docs"), DOC_PAGES);
 for (const doc of docs) await Bun.write(join(dist, "docs", `${doc.slug}.html`), renderDoc(doc, docs, linker("../natives.html")));
 
+await rm(join(dist, "downloads", "csharp-starter.zip"), { force: true });
 await writeStarterBundles(dist);
 await writeInspectorMenu(dist);
 for (const entry of ["natives.ts", "gamedata.ts"]) {

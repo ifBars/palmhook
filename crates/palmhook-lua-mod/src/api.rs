@@ -1,0 +1,741 @@
+//! The `vi` table a mod sees, and the conversion between Lua values and
+//! native arguments.
+//!
+//! Everything on `vi` lives as long as the mod's Lua state. Only native calls
+//! need the game, and the game is only reachable during a tick: the engine
+//! puts a function that borrows the tick's [`NativeContext`] in the Lua
+//! registry for the length of the tick, and the native functions on `vi`
+//! forward to it. Outside a tick they raise an error.
+
+use std::{
+    cell::{Cell, RefCell},
+    collections::{BTreeMap, BTreeSet, HashMap},
+    rc::Rc,
+    sync::OnceLock,
+    time::Instant,
+};
+
+use lua_host::MenuFrame;
+use mlua::{AnyUserData, Error, Function, Lua, MetaMethod, MultiValue, Table, UserData, Value};
+use palmhook::{
+    EntityRef, ModelHash, NATIVES, Native, NativeContext, OutfitId, PersistentCharacterId,
+    ValueKind, Vector3, WorldPosition, joaat, xbox_1_0_2_1,
+};
+
+use crate::overlay::{self, TextItem};
+
+/// Registry slot holding the tick's native caller.
+pub(crate) const CALL_KEY: &str = "palmhook.call";
+
+/// `vi.log` lines per tick, and bytes per line.
+pub(crate) const MAX_LOG_LINES: usize = 64;
+pub(crate) const MAX_LOG_BYTES: usize = 1024;
+/// `vi.draw_text` calls per tick.
+pub(crate) const MAX_TEXTS: usize = 64;
+/// Native calls per tick.
+pub(crate) const MAX_NATIVE_CALLS: u32 = 10_000;
+
+/// What the runtime told the companion about itself.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct HostInfo {
+    pub name: String,
+    pub version: String,
+    pub capabilities: u64,
+    pub overlay: bool,
+    pub input_capture: bool,
+    pub display_size: bool,
+    pub mutation: bool,
+    pub verified: usize,
+}
+
+/// State one mod's `vi` functions share with the engine.
+pub(crate) struct Shared {
+    pub id: String,
+    pub version: String,
+    pub host: HostInfo,
+    /// Per entry of [`NATIVES`]: the backend supports it on this build.
+    pub supported: Rc<[bool]>,
+    pub keys: Rc<dyn Fn(u8) -> bool>,
+    pub logs: RefCell<Vec<String>>,
+    pub texts: RefCell<Vec<TextItem>>,
+    pub menu: RefCell<Option<MenuFrame>>,
+    pub capture: RefCell<BTreeSet<u8>>,
+    /// Keys the mod asked about with `vi.key_pressed`: (last tick, this tick).
+    pub watched: RefCell<BTreeMap<u8, (bool, bool)>>,
+    pub game_timer: Cell<u32>,
+    pub display: Cell<Option<(u32, u32)>>,
+    pub deadline: Cell<Option<Instant>>,
+    pub tick_native_calls: Cell<u32>,
+    pub native_calls: Cell<u64>,
+    pub native_errors: Cell<u64>,
+}
+
+impl Shared {
+    pub(crate) fn new(
+        id: String,
+        version: String,
+        host: HostInfo,
+        supported: Rc<[bool]>,
+        keys: Rc<dyn Fn(u8) -> bool>,
+    ) -> Self {
+        Self {
+            id,
+            version,
+            host,
+            supported,
+            keys,
+            logs: RefCell::default(),
+            texts: RefCell::default(),
+            menu: RefCell::default(),
+            capture: RefCell::default(),
+            watched: RefCell::default(),
+            game_timer: Cell::new(0),
+            display: Cell::new(None),
+            deadline: Cell::new(None),
+            tick_native_calls: Cell::new(0),
+            native_calls: Cell::new(0),
+            native_errors: Cell::new(0),
+        }
+    }
+
+    /// Start a tick: forget the last tick's output and sample watched keys.
+    pub(crate) fn begin_tick(&self, game_timer: u32, display: Option<(u32, u32)>) {
+        self.logs.borrow_mut().clear();
+        self.texts.borrow_mut().clear();
+        self.menu.borrow_mut().take();
+        self.capture.borrow_mut().clear();
+        self.game_timer.set(game_timer);
+        self.display.set(display);
+        self.tick_native_calls.set(0);
+        for (&key, state) in self.watched.borrow_mut().iter_mut() {
+            *state = (state.1, (self.keys)(key));
+        }
+    }
+
+    /// A native a mod can see: supported here, or a state-changing one while
+    /// mutation is off (it is shown so that calling it explains why it fails).
+    fn present(&self, index: usize) -> bool {
+        self.supported[index] || (NATIVES[index].info().mutates && !self.host.mutation)
+    }
+}
+
+/// An entity handle as Lua sees it: opaque, comparable and printable.
+#[derive(Clone, Copy)]
+pub(crate) struct LuaEntity(pub EntityRef);
+
+impl UserData for LuaEntity {
+    fn add_methods<M: mlua::UserDataMethods<Self>>(methods: &mut M) {
+        methods.add_meta_method(MetaMethod::ToString, |_, this, ()| {
+            Ok(format!("entity#{}", this.0.host_token()))
+        });
+        methods.add_meta_function(MetaMethod::Eq, |_, (a, b): (AnyUserData, AnyUserData)| {
+            Ok(match (a.borrow::<LuaEntity>(), b.borrow::<LuaEntity>()) {
+                (Ok(a), Ok(b)) => a.0 == b.0,
+                _ => false,
+            })
+        });
+    }
+}
+
+/// Catalog names to positions in [`NATIVES`]. A name with a leading
+/// underscore (a name the community gave, not Rockstar) also answers without
+/// it, unless another native already has that name.
+fn names() -> &'static HashMap<&'static str, usize> {
+    static NAMES: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
+    NAMES.get_or_init(|| {
+        let mut names = HashMap::with_capacity(NATIVES.len() * 2);
+        for (index, native) in NATIVES.iter().enumerate() {
+            names.insert(native.info().name, index);
+        }
+        for (index, native) in NATIVES.iter().enumerate() {
+            if let Some(bare) = native.info().name.strip_prefix('_') {
+                names.entry(bare).or_insert(index);
+            }
+        }
+        names
+    })
+}
+
+/// Position of a catalog name in [`NATIVES`].
+pub(crate) fn index_of_name(name: &str) -> Option<usize> {
+    names().get(name).copied()
+}
+
+fn index_of(native: Native) -> usize {
+    index_of_name(native.info().name).expect("every native is in the catalog")
+}
+
+fn index_of_hash(hash: u64) -> Option<usize> {
+    xbox_1_0_2_1::resolve_hash(hash).map(index_of)
+}
+
+/// How a native reads in Lua, such as `GET_ENTITY_COORDS(entity) -> x, y, z`.
+pub(crate) fn signature(native: Native) -> String {
+    let info = native.info();
+    let arguments: Vec<&str> = info
+        .arguments
+        .iter()
+        .map(|kind| match kind {
+            ValueKind::Entity => "entity",
+            ValueKind::Model => "model",
+            ValueKind::PersistentCharacter => "character",
+            ValueKind::Outfit => "outfit",
+            ValueKind::WorldPosition | ValueKind::Vector => "x, y, z",
+            ValueKind::Boolean => "boolean",
+            ValueKind::Float => "number",
+            ValueKind::Unsigned | ValueKind::Int => "integer",
+            ValueKind::Hash => "hash",
+            ValueKind::Unit | ValueKind::Projection | ValueKind::Ground => "?",
+        })
+        .collect();
+    let result = match info.result {
+        ValueKind::Unit => "",
+        ValueKind::Entity => " -> entity or nil",
+        ValueKind::Model => " -> model",
+        ValueKind::PersistentCharacter => " -> character",
+        ValueKind::Outfit => " -> outfit",
+        ValueKind::WorldPosition | ValueKind::Vector => " -> x, y, z",
+        ValueKind::Projection => " -> x, y or nil",
+        ValueKind::Boolean => " -> boolean",
+        ValueKind::Float => " -> number",
+        ValueKind::Unsigned | ValueKind::Int => " -> integer",
+        ValueKind::Hash => " -> hash",
+        ValueKind::Ground => " -> z, nx, ny, nz or nil",
+    };
+    format!("{}({}){result}", info.name, arguments.join(", "))
+}
+
+/// Lua values one argument of this kind takes.
+fn width(kind: ValueKind) -> usize {
+    match kind {
+        ValueKind::WorldPosition | ValueKind::Vector => 3,
+        _ => 1,
+    }
+}
+
+fn type_name(value: &Value) -> &'static str {
+    match value {
+        Value::UserData(data) if data.is::<LuaEntity>() => "entity",
+        other => other.type_name(),
+    }
+}
+
+fn number(value: &Value) -> Option<f64> {
+    match value {
+        Value::Integer(i) => Some(*i as f64),
+        Value::Number(n) => Some(*n),
+        _ => None,
+    }
+}
+
+/// A whole number, whether Lua holds it as an integer or a float.
+fn integer(value: &Value) -> Option<i64> {
+    match value {
+        Value::Integer(i) => Some(*i),
+        Value::Number(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => Some(*n as i64),
+        _ => None,
+    }
+}
+
+/// 32 bits from a Lua integer: `0..=0xFFFFFFFF`, or a negative `i32`, which
+/// is how game scripts often print hashes.
+fn bits32(value: &Value) -> Option<u32> {
+    let value = integer(value)?;
+    if (0..=i64::from(u32::MAX)).contains(&value) {
+        Some(value as u32)
+    } else {
+        i32::try_from(value).ok().map(|value| value as u32)
+    }
+}
+
+/// A hash: 32 bits, or a name to hash with JOAAT.
+fn hash(value: &Value) -> Option<u32> {
+    match value {
+        Value::String(name) => Some(joaat(&name.to_string_lossy())),
+        other => bits32(other),
+    }
+}
+
+/// Lua arguments to native values, by the catalog's signature.
+fn arguments(native: Native, values: &[Value]) -> mlua::Result<Vec<palmhook::Value>> {
+    let info = native.info();
+    let expected: usize = info.arguments.iter().copied().map(width).sum();
+    if values.len() != expected {
+        return Err(Error::runtime(format!(
+            "{} takes {expected} argument{}, got {}; usage: {}",
+            info.name,
+            if expected == 1 { "" } else { "s" },
+            values.len(),
+            signature(native)
+        )));
+    }
+    let mut out = Vec::with_capacity(info.arguments.len());
+    let mut at = 0;
+    for &kind in info.arguments {
+        let bad = |wanted: &str| {
+            Error::runtime(format!(
+                "{} argument {} must be {wanted}, got {}; usage: {}",
+                info.name,
+                at + 1,
+                type_name(&values[at]),
+                signature(native)
+            ))
+        };
+        let value = &values[at];
+        out.push(match kind {
+            ValueKind::Entity => match value {
+                Value::Nil => palmhook::Value::Entity(EntityRef::NONE),
+                Value::UserData(data) => palmhook::Value::Entity(
+                    data.borrow::<LuaEntity>()
+                        .map_err(|_| bad("an entity or nil"))?
+                        .0,
+                ),
+                _ => return Err(bad("an entity or nil")),
+            },
+            ValueKind::Model => palmhook::Value::Model(ModelHash(
+                hash(value).ok_or_else(|| bad("a model hash or name"))?,
+            )),
+            ValueKind::Hash => {
+                palmhook::Value::Hash(hash(value).ok_or_else(|| bad("a hash or name"))?)
+            }
+            ValueKind::PersistentCharacter => palmhook::Value::PersistentCharacter(
+                PersistentCharacterId(bits32(value).ok_or_else(|| bad("a character number"))?),
+            ),
+            ValueKind::Outfit => palmhook::Value::Outfit(OutfitId(
+                bits32(value).ok_or_else(|| bad("an outfit number"))?,
+            )),
+            ValueKind::Unsigned => {
+                palmhook::Value::Unsigned(bits32(value).ok_or_else(|| bad("an integer"))?)
+            }
+            ValueKind::Int => {
+                palmhook::Value::Int(bits32(value).ok_or_else(|| bad("an integer"))? as i32)
+            }
+            ValueKind::Float => {
+                palmhook::Value::Float(number(value).ok_or_else(|| bad("a number"))? as f32)
+            }
+            ValueKind::Boolean => palmhook::Value::Boolean(match value {
+                Value::Boolean(flag) => *flag,
+                Value::Integer(0) => false,
+                Value::Integer(1) => true,
+                _ => return Err(bad("true or false")),
+            }),
+            ValueKind::WorldPosition | ValueKind::Vector => {
+                let mut xyz = [0.0_f32; 3];
+                for (offset, slot) in xyz.iter_mut().enumerate() {
+                    *slot = number(&values[at + offset]).ok_or_else(|| {
+                        Error::runtime(format!(
+                            "{} argument {} must be a number (x, y, z), got {}; usage: {}",
+                            info.name,
+                            at + offset + 1,
+                            type_name(&values[at + offset]),
+                            signature(native)
+                        ))
+                    })? as f32;
+                }
+                if kind == ValueKind::Vector {
+                    palmhook::Value::Vector(Vector3::new(xyz[0], xyz[1], xyz[2]))
+                } else {
+                    palmhook::Value::WorldPosition(WorldPosition {
+                        x: xyz[0],
+                        y: xyz[1],
+                        z: xyz[2],
+                    })
+                }
+            }
+            ValueKind::Unit | ValueKind::Projection | ValueKind::Ground => {
+                return Err(Error::runtime(format!(
+                    "{} takes a {kind:?} argument, which Lua cannot pass",
+                    info.name
+                )));
+            }
+        });
+        at += width(kind);
+    }
+    Ok(out)
+}
+
+/// A native result as Lua values.
+fn results(lua: &Lua, value: palmhook::Value) -> mlua::Result<MultiValue> {
+    let float = |value: f32| Value::Number(f64::from(value));
+    let unsigned = |value: u32| Value::Integer(i64::from(value));
+    Ok(MultiValue::from_vec(match value {
+        palmhook::Value::Unit => Vec::new(),
+        palmhook::Value::Entity(entity) if entity.is_none() => vec![Value::Nil],
+        palmhook::Value::Entity(entity) => {
+            vec![Value::UserData(lua.create_userdata(LuaEntity(entity))?)]
+        }
+        palmhook::Value::Model(model) => vec![unsigned(model.0)],
+        palmhook::Value::PersistentCharacter(character) => vec![unsigned(character.0)],
+        palmhook::Value::Outfit(outfit) => vec![unsigned(outfit.0)],
+        palmhook::Value::Hash(hash) => vec![unsigned(hash)],
+        palmhook::Value::Unsigned(value) => vec![unsigned(value)],
+        palmhook::Value::Int(value) => vec![Value::Integer(i64::from(value))],
+        palmhook::Value::Float(value) => vec![float(value)],
+        palmhook::Value::Boolean(value) => vec![Value::Boolean(value)],
+        palmhook::Value::WorldPosition(p) => vec![float(p.x), float(p.y), float(p.z)],
+        palmhook::Value::Vector(v) => vec![float(v.x), float(v.y), float(v.z)],
+        palmhook::Value::Projection(Some(point)) => vec![float(point.x), float(point.y)],
+        palmhook::Value::Projection(None) => vec![Value::Nil, Value::Nil],
+        palmhook::Value::Ground(Some(hit)) => vec![
+            float(hit.z),
+            float(hit.normal.x),
+            float(hit.normal.y),
+            float(hit.normal.z),
+        ],
+        palmhook::Value::Ground(None) => vec![Value::Nil],
+    }))
+}
+
+/// One native call from Lua, made by the tick's registry function.
+pub(crate) fn call_native(
+    lua: &Lua,
+    shared: &Shared,
+    game: &mut NativeContext<'_>,
+    index: usize,
+    values: MultiValue,
+) -> mlua::Result<MultiValue> {
+    let native = *NATIVES
+        .get(index)
+        .ok_or_else(|| Error::runtime("unknown native"))?;
+    let info = native.info();
+    if info.mutates && !shared.host.mutation {
+        return Err(Error::runtime(format!(
+            "{} changes the game and changes are off; start the runtime with VI_COMPANION_MUTATION=1",
+            info.name
+        )));
+    }
+    let calls = shared.tick_native_calls.get() + 1;
+    shared.tick_native_calls.set(calls);
+    if calls > MAX_NATIVE_CALLS {
+        return Err(Error::runtime(format!(
+            "native call budget exceeded ({MAX_NATIVE_CALLS} per tick)"
+        )));
+    }
+    if shared
+        .deadline
+        .get()
+        .is_some_and(|deadline| Instant::now() >= deadline)
+    {
+        return Err(Error::runtime("Lua time budget exceeded"));
+    }
+    let arguments = arguments(native, &values.into_vec())?;
+    shared.native_calls.set(shared.native_calls.get() + 1);
+    match game.invoke(native, &arguments) {
+        Ok(value) => results(lua, value),
+        Err(error) => {
+            shared.native_errors.set(shared.native_errors.get() + 1);
+            Err(Error::runtime(format!("{}: {error}", info.name)))
+        }
+    }
+}
+
+/// Forward a call to the tick's native caller.
+fn dispatch(lua: &Lua, index: usize, mut values: MultiValue) -> mlua::Result<MultiValue> {
+    let Some(call) = lua.named_registry_value::<Option<Function>>(CALL_KEY)? else {
+        return Err(Error::runtime(format!(
+            "{} was called outside a tick; call natives from the tick function or a vi.every callback",
+            NATIVES[index].info().name
+        )));
+    };
+    values.push_front(Value::Integer(index as i64));
+    call.call(values)
+}
+
+fn native_function(lua: &Lua, index: usize) -> mlua::Result<Function> {
+    lua.create_function(move |lua, values: MultiValue| dispatch(lua, index, values))
+}
+
+fn key_code(value: &Value) -> mlua::Result<u8> {
+    integer(value)
+        .and_then(|key| u8::try_from(key).ok())
+        .filter(|key| (1..=254).contains(key))
+        .ok_or_else(|| Error::runtime("a key is a Windows virtual-key code from 1 to 254"))
+}
+
+/// Build `vi` in a new state and run the prelude. Returns `vi` and the
+/// function that runs due timers.
+pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<(Table, Function)> {
+    let vi = lua.create_table()?;
+    let host = &shared.host;
+
+    vi.set("version", env!("CARGO_PKG_VERSION"))?;
+    vi.set("mutation", host.mutation)?;
+    let about = lua.create_table()?;
+    about.set("name", host.name.as_str())?;
+    about.set("version", host.version.as_str())?;
+    about.set("capability_bits", host.capabilities as i64)?;
+    about.set("verified_natives", host.verified)?;
+    let capabilities = lua.create_table()?;
+    capabilities.set("overlay", host.overlay)?;
+    capabilities.set("input_capture", host.input_capture)?;
+    capabilities.set("display_size", host.display_size)?;
+    about.set("capabilities", capabilities)?;
+    vi.set("host", about)?;
+    let this = lua.create_table()?;
+    this.set("id", shared.id.as_str())?;
+    this.set("version", shared.version.as_str())?;
+    vi.set("mod", this)?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "log",
+        lua.create_function(move |_, message: mlua::String| {
+            let mut logs = state.logs.borrow_mut();
+            if logs.len() >= MAX_LOG_LINES || message.as_bytes().len() > MAX_LOG_BYTES {
+                return Err(Error::runtime(format!(
+                    "log budget exceeded ({MAX_LOG_LINES} lines per tick, {MAX_LOG_BYTES} bytes per line)"
+                )));
+            }
+            logs.push(
+                message
+                    .to_string_lossy()
+                    .chars()
+                    .map(|c| if c.is_control() { ' ' } else { c })
+                    .collect(),
+            );
+            Ok(())
+        })?,
+    )?;
+
+    vi.set(
+        "joaat",
+        lua.create_function(|_, name: mlua::String| Ok(joaat(&name.to_string_lossy())))?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "game_timer",
+        lua.create_function(move |_, ()| Ok(state.game_timer.get()))?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "display_size",
+        lua.create_function(move |_, ()| {
+            Ok(match state.display.get() {
+                Some((width, height)) => (Some(width), Some(height)),
+                None => (None, None),
+            })
+        })?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "key_down",
+        lua.create_function(move |_, key: Value| Ok((state.keys)(key_code(&key)?)))?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "key_pressed",
+        lua.create_function(move |_, key: Value| {
+            let key = key_code(&key)?;
+            let mut watched = state.watched.borrow_mut();
+            let (before, now) = *watched.entry(key).or_insert_with(|| {
+                // A key already held when first asked about is not a press.
+                let down = (state.keys)(key);
+                (down, down)
+            });
+            Ok(now && !before)
+        })?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "capture_keys",
+        lua.create_function(move |_, keys: mlua::Variadic<Value>| {
+            let mut capture = state.capture.borrow_mut();
+            for key in keys.iter() {
+                capture.insert(key_code(key)?);
+            }
+            Ok(state.host.input_capture)
+        })?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "draw_text",
+        lua.create_function(
+            move |_, (x, y, text, color): (f64, f64, mlua::String, Option<Value>)| {
+                let color = match &color {
+                    None | Some(Value::Nil) => 0xFFFF_FFFF,
+                    Some(value) => bits32(value).ok_or_else(|| {
+                        Error::runtime(
+                            "the colour is a number such as 0xFFFFFFFF (red, green, blue, alpha)",
+                        )
+                    })?,
+                };
+                let mut texts = state.texts.borrow_mut();
+                if texts.len() >= MAX_TEXTS {
+                    return Err(Error::runtime(format!(
+                        "draw_text budget exceeded ({MAX_TEXTS} per tick)"
+                    )));
+                }
+                let finite = |value: f64| if value.is_finite() { value as i32 } else { 0 };
+                texts.push(TextItem::new(
+                    finite(x),
+                    finite(y),
+                    &text.to_string_lossy(),
+                    overlay::rgba(color),
+                ));
+                Ok(state.host.overlay)
+            },
+        )?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "show_menu",
+        lua.create_function(move |_, (title, selected, rows)| {
+            let mut menu = state.menu.borrow_mut();
+            if menu.is_some() {
+                return Err(Error::runtime("one menu per tick is allowed"));
+            }
+            *menu = Some(MenuFrame::from_lua(title, selected, rows)?);
+            Ok(())
+        })?,
+    )?;
+
+    vi.set(
+        "signature",
+        lua.create_function(|_, name: mlua::String| {
+            Ok(index_of_name(&name.to_string_lossy()).map(|index| signature(NATIVES[index])))
+        })?,
+    )?;
+
+    // vi.natives.NAME: looked up once, then kept in the table.
+    let natives = lua.create_table()?;
+    let natives_meta = lua.create_table()?;
+    let state = Rc::clone(shared);
+    natives_meta.set(
+        "__index",
+        lua.create_function(move |lua, (table, key): (Table, Value)| {
+            let Value::String(name) = &key else {
+                return Ok(Value::Nil);
+            };
+            let Some(index) = index_of_name(&name.to_string_lossy()) else {
+                return Ok(Value::Nil);
+            };
+            if !state.present(index) {
+                return Ok(Value::Nil);
+            }
+            let canonical = NATIVES[index].info().name;
+            let function = match table.raw_get::<Option<Function>>(canonical)? {
+                Some(function) => function,
+                None => {
+                    let function = native_function(lua, index)?;
+                    table.raw_set(canonical, &function)?;
+                    function
+                }
+            };
+            table.raw_set(key, &function)?;
+            Ok(Value::Function(function))
+        })?,
+    )?;
+    natives.set_metatable(Some(natives_meta))?;
+    vi.set("natives", &natives)?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "invoke",
+        lua.create_function(move |lua, (target, values): (Value, MultiValue)| {
+            let index = match &target {
+                Value::String(name) => {
+                    let name = name.to_string_lossy();
+                    index_of_name(&name)
+                        .or_else(|| {
+                            let digits = name.strip_prefix("0x").or(name.strip_prefix("0X"))?;
+                            index_of_hash(u64::from_str_radix(digits, 16).ok()?)
+                        })
+                        .ok_or_else(|| Error::runtime(format!("unknown native {name}")))?
+                }
+                Value::Integer(hash) => index_of_hash(*hash as u64).ok_or_else(|| {
+                    Error::runtime(format!("unknown native hash {:#018X}", *hash as u64))
+                })?,
+                other => {
+                    return Err(Error::runtime(format!(
+                        "vi.invoke needs a native name or hash, got {}",
+                        other.type_name()
+                    )));
+                }
+            };
+            if !state.present(index) {
+                return Err(Error::runtime(format!(
+                    "{} is not available on this build (its wrapper did not verify)",
+                    NATIVES[index].info().name
+                )));
+            }
+            dispatch(lua, index, values)
+        })?,
+    )?;
+
+    // The player's ped, or nil while there is none or it cannot be asked for.
+    let state = Rc::clone(shared);
+    vi.set(
+        "player_ped",
+        lua.create_function(move |lua, ()| {
+            let index = index_of(Native::PlayerPedId);
+            if !state.present(index) {
+                return Ok(Value::Nil);
+            }
+            Ok(dispatch(lua, index, MultiValue::new())
+                .ok()
+                .and_then(|values| values.into_iter().next())
+                .unwrap_or(Value::Nil))
+        })?,
+    )?;
+
+    // Anything else on vi: the two values the preview host shares
+    // (vi.entity, vi.character) and lower-case native names such as
+    // vi.get_entity_coords.
+    let vi_meta = lua.create_table()?;
+    let state = Rc::clone(shared);
+    let natives_table = natives.clone();
+    vi_meta.set(
+        "__index",
+        lua.create_function(move |lua, (table, key): (Table, Value)| {
+            let Value::String(name) = &key else {
+                return Ok(Value::Nil);
+            };
+            let name = name.to_string_lossy();
+            let call = |native: Native, values: MultiValue| -> Option<Value> {
+                let index = index_of(native);
+                if !state.present(index) {
+                    return None;
+                }
+                dispatch(lua, index, values).ok()?.into_iter().next()
+            };
+            match name.as_ref() {
+                "entity" => Ok(call(Native::PlayerPedId, MultiValue::new()).unwrap_or(Value::Nil)),
+                "character" => Ok(call(Native::GetPlayerIndex, MultiValue::new())
+                    .and_then(|player| {
+                        call(
+                            Native::GetPlayerCharacterNameHash,
+                            MultiValue::from_vec(vec![player]),
+                        )
+                    })
+                    .unwrap_or(Value::Nil)),
+                lower
+                    if lower
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') =>
+                {
+                    let function: Value = natives_table.get(lower.to_ascii_uppercase())?;
+                    if !function.is_nil() {
+                        table.raw_set(key, &function)?;
+                    }
+                    Ok(function)
+                }
+                _ => Ok(Value::Nil),
+            }
+        })?,
+    )?;
+    vi.set_metatable(Some(vi_meta))?;
+
+    let timers = lua
+        .load(include_str!("prelude.lua"))
+        .set_name("=palmhook prelude")
+        .call::<Function>(&vi)?;
+    lua.globals().set("vi", &vi)?;
+    Ok((vi, timers))
+}

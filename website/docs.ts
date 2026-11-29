@@ -15,6 +15,7 @@ export const DOC_PAGES = [
   "install/scarlettport.md",
   "install/victory-nvidia.md",
   "install/other-forks.md",
+  "install/request-a-runtime.md",
   "first-mod.md",
   "natives.md",
   "mod-menu.md",

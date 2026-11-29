@@ -20,15 +20,15 @@ The first public release.
 
 ### Mods and tools
 
-- `palmhook-menu`: the trainer-style mod menu. Runs in game on ScarlettPort. Body shape preset values now load at run time from a `body-shapes.json` you generate from your own game files.
+- `palmhook-menu`: the trainer-style mod menu. Runs in game on ScarlettPort and VIctory-NVIDIA. Body shape preset values now load at run time from a `body-shapes.json` you generate from your own game files.
 - `templates/hello-mod`: the smallest useful mod.
-- `palmhook-lua`: the Lua host, preview against demo data only.
+- Lua companions can load scripts from `mods/lua`. The terminal preview is available for development.
+- Windows setup supports exact-build detection, side-by-side installation, repair, uninstall and runtime support requests.
 - Tools: static check, wrapper emulator, native survey, generator, native index, reference data, body shapes, and the publishing check.
 - The website and its native explorer, built from the SDK catalog only.
 
 ### Known limits
 
-- VIctory-NVIDIA: in-game check in progress.
 - Natives that write through pointers are available only where the SDK knows the layout.
 - Argument meanings of generated natives come from RDR2 and are not verified.
-- The installer is not built yet.
+- Setup needs a manifest entry for the exact upstream executable.

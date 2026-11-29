@@ -1,6 +1,6 @@
 # Palmhook adapter for VIctory-NVIDIA
 
-> Players will not need this: the Palmhook installer (coming with the first release) downloads a ready-built runtime. This patch is for CI, runtime maintainers and developers; see [the adapters overview](../README.md).
+For installer packages and build prerequisites, see the [adapters overview](../README.md).
 
 This patch adds the Palmhook mod host to VIctory-NVIDIA. With no `mods` folder and no `VICTORY_SCRIPT_HOOK`, the runtime behaves as before.
 
@@ -8,39 +8,17 @@ This patch adds the Palmhook mod host to VIctory-NVIDIA. With no `mods` folder a
 - Base commit: `63b902fe1720a5188ee79d94a88c8de0470f6349` ("Series S picture row in F1 down to 540p, memory stack on by default")
 - Patch: `palmhook-adapter.patch` (plain `git diff` against the base, 12 files)
 
-## Apply
+## Build
 
-```sh
-git clone https://github.com/trustno1-coder/VIctory-NVIDIA.git
-cd VIctory-NVIDIA
-git checkout 63b902fe1720a5188ee79d94a88c8de0470f6349
-git apply --check path/to/palmhook-adapter.patch
-git apply path/to/palmhook-adapter.patch
-cargo build --release
+Run these commands from the Palmhook repository root with PowerShell 7. The patch targets the source of [upstream v2026.11.28.01](https://github.com/trustno1-coder/VIctory-NVIDIA/releases/tag/v2026.11.28.01).
+
+```powershell
+git clone https://github.com/trustno1-coder/VIctory-NVIDIA.git ../VIctory-NVIDIA
+git -C ../VIctory-NVIDIA checkout --detach 63b902fe1720a5188ee79d94a88c8de0470f6349
+./adapters/build-runtime.ps1 -Runtime victory-nvidia -Checkout ../VIctory-NVIDIA -OutputDirectory ../victory-nvidia-build
 ```
 
-## The Palmhook dependency
-
-The patch takes the shared host as a git dependency in the root `Cargo.toml`:
-
-```toml
-palmhook-host = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
-palmhook-overlay-d3d12 = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
-```
-
-This resolves only once the Palmhook repository is public and has the tag `v0.1.0`.
-
-The patched `Cargo.lock` lists the two Palmhook crates without a source line, because the tagged commit is not known yet. Cargo locks them on the first build. A build with `--locked` fails until the lock file is updated once.
-
-To build against a local copy of Palmhook, add this to the root `Cargo.toml` and adjust the paths:
-
-```toml
-[patch."https://github.com/ifBars/palmhook"]
-palmhook-host = { path = "../palmhook/crates/palmhook-host" }
-palmhook-overlay-d3d12 = { path = "../palmhook/crates/palmhook-overlay-d3d12" }
-```
-
-With the `[patch]` section, Cargo does not fetch the git repository, so it also works offline. You can instead replace the two `git = ..., tag = ...` entries with `path = ...` entries.
+The runtime workspace is the upstream repository root. The script adds a local Cargo override for the two Palmhook crates and uses the pinned runtime lockfile. If you apply the patch by hand and use the git-tag dependencies as written, Cargo needs the published Palmhook tag and must add its source entries to the lockfile before you can use a locked build.
 
 ## Integration points
 
@@ -62,18 +40,18 @@ The host reads each of these as `PALMHOOK_<NAME>` first, then as `VICTORY_<NAME>
 | `VICTORY_COMPANION` | More companion DLLs, separated by `;`, loaded after the folder's. |
 | `VICTORY_SCRIPT_HOOK_LOG` | JSON receipt path, rewritten every 2 seconds and at exit. |
 
-The opt-in test reads `VICTORY_TEST_TITLE_EXE`, `VICTORY_TEST_COMPANION` and, optionally, `VICTORY_TEST_IMAGES`.
+The [real-image test](../README.md#test-the-mapped-title-image) uses the packaged `palmhook_lua.dll` and reads `VICTORY_TEST_TITLE_EXE`, `VICTORY_TEST_COMPANION` and, optionally, `VICTORY_TEST_IMAGES`.
 
 ## What was verified
 
 - `git apply --check` passes on a fresh checkout of the base commit. Applying the patch gives the same tree that was compiled.
-- With the Palmhook crates as local path dependencies, `cargo check --workspace --all-targets` passes with no warnings.
+- With the Palmhook crates as local path dependencies, `cargo check --workspace --all-targets` passes in the historical adapter checkout.
 - `cargo check -p victory-gpu --tests --features diagnostics` passes. This covers the overlay readback test in `modlayer.rs`.
 - `cargo test -p victory-mods` passes. The unit test checks that nothing is installed without mods and that a bad `VICTORY_SCRIPT_HOOK` value is an error. `tests/real_image.rs` skips cleanly when its variables are unset.
 - `cargo test -p victory-hle --lib gameinput` passes (26 tests, 1 ignored).
 - The git dependency form resolves and checks when the URL points at a local repository with the tag `v0.1.0`.
 
-In-game status: see the support table in the [Palmhook README](../../README.md).
+The local menu smoke used an earlier runtime with additional changes. See the [adapters overview](../README.md) for the clean build status.
 
 ## Licence
 

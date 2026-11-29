@@ -11,7 +11,8 @@ pub enum MenuInput {
 }
 
 impl MenuInput {
-    pub(crate) fn name(self) -> &'static str {
+    /// The value mods see in `vi.menu_input`.
+    pub fn name(self) -> &'static str {
         match self {
             Self::Toggle => "toggle",
             Self::Up => "up",
@@ -31,11 +32,8 @@ pub struct MenuFrame {
 }
 
 impl MenuFrame {
-    pub(crate) fn from_lua(
-        title: mlua::String,
-        selected: usize,
-        rows: Table,
-    ) -> mlua::Result<Self> {
+    /// Check a `vi.show_menu(title, selected, rows)` call.
+    pub fn from_lua(title: mlua::String, selected: usize, rows: Table) -> mlua::Result<Self> {
         const MAX_ROWS: usize = 12;
         let size = rows.raw_len();
         if !(1..=MAX_ROWS).contains(&size) || !(1..=size).contains(&selected) {

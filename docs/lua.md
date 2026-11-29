@@ -1,12 +1,18 @@
 # Lua
 
-> **Status.** The Lua host is not connected to a running game yet. It runs Lua mod bundles against the SDK's demo backend, in a terminal preview, so you can try the API and the package format. In-game mods are written in Rust today; see [Your first mod](first-mod.md).
+Palmhook runs Lua 5.4 mods through the `palmhook_lua.dll` companion. The companion loads from the runtime's `mods` folder and runs each mod in a separate Lua state on the game's script thread. Native and overlay availability depend on the runtime adapter.
 
-The Lua host (`crates/palmhook-lua`) runs each enabled Lua package in its own sandboxed Lua 5.4 state. A package is a ZIP with a `mod.json` manifest and an entry file.
+## Install a Lua mod
+
+1. Install the bundled Lua companion with Palmhook setup. For a source build, run `cargo build --locked --release -p palmhook-lua-mod`.
+2. If you built the companion yourself, copy `target\release\palmhook_lua.dll` into the runtime's companion `mods` folder.
+3. Copy a folder such as [hello](../examples/lua/hello/) into `mods\lua\`, beside any Lua package ZIPs.
+
+The companion checks for changes about once a second. Set `PALMHOOK_LUA_DIR` before starting the runtime to use a different Lua mod folder. Set `PALMHOOK_LUA_LOG` to a writable file path for a JSON Lines receipt containing loads, script logs, errors and counts. The receipt appends to an existing file.
 
 ## The entry file
 
-The entry file returns a function. The host calls it once per script tick and passes the `vi` table. Keep state in locals captured by the function. They persist across ticks.
+The entry file can return a function. The host calls it once per script tick and passes the `vi` table. Keep state in locals captured by the function. They persist across ticks. The in-game companion also accepts a file that registers timers through the global `vi` table without returning a tick function.
 
 ```lua
 local ticks = 0
@@ -21,7 +27,11 @@ end
 
 ## Natives on `vi`
 
-A function is present only when the active backend supports its native on this build. Entity natives also need `vi.entity`, the handle the adapter shares on this callback.
+A native function is present only when the active backend supports it on this build. In game, call it by catalog name through `vi.natives.GET_ENTITY_COORDS(ped)`, by lowercase name through `vi.get_entity_coords(ped)`, or through `vi.invoke(name_or_hash, ...)`. Use `vi.signature(name)` for the Lua signature. Call natives from a tick or timer callback.
+
+`vi.player_ped()` returns the player's entity handle or `nil`. Pass that handle directly to natives that accept an entity. Use `vi.mutation` to check whether the runtime started with `VI_COMPANION_MUTATION=1`. Calls to state-changing natives fail without that setting.
+
+The terminal preview exposes the subset below using demo data. There, `vi.entity` and `vi.character` are the handles provided by the preview backend.
 
 | Call | Returns |
 | --- | --- |
@@ -34,11 +44,24 @@ A function is present only when the active backend supports its native on this b
 | `vi.get_screen_coord_from_world_coord(x, y, z)` | `x, y` on success, or `nil, nil` |
 | `vi.log(text)` | Writes to the mod's log |
 
-The site's native explorer shows each one's hash, wrapper layout and how it was verified.
+The site's native explorer shows each native's hash, wrapper layout and verification evidence.
+
+## Timers, keys and overlays
+
+| In-game API | Behavior |
+| --- | --- |
+| `vi.every(ms, fn)` | Calls `fn(vi)` at intervals measured in game time. Returns a timer handle for `vi.cancel(timer)`. |
+| `vi.game_timer()` | Returns the current tick's 32-bit game timer. |
+| `vi.key_down(key)`, `vi.key_pressed(key)` | Read key state and press transitions. Use virtual-key codes or constants such as `vi.keys.F6`. |
+| `vi.capture_keys(...)` | Requests that the runtime consume these keys for the current tick, when the adapter supports input capture. |
+| `vi.draw_text(x, y, text, color)` | Draws text at pixel coordinates for the current tick. Color is optional and uses `0xRRGGBBAA`. |
+| `vi.display_size()` | Returns the display width and height in pixels when available. |
+| `vi.host`, `vi.mod` | Report runtime capabilities and the current mod's ID and version. |
+| `vi.joaat(text)` | Returns the case-insensitive 32-bit game hash. |
 
 ## Menus
 
-Call `vi.show_menu(title, selected, rows)` once per callback to show a menu. Pass a one-based selection and 1 to 12 row labels; titles and labels are printable UTF-8 up to 120 bytes. Omit the call to hide the menu. `vi.menu_input` is `nil` or one of `toggle`, `up`, `down`, `select` and `back`.
+Call `vi.show_menu(title, selected, rows)` once per tick to show a menu. Pass a one-based selection and 1 to 12 row labels. Titles and labels are printable UTF-8 up to 120 bytes. Omit the call to hide the menu. `vi.menu_input` is `nil` or one of `toggle`, `up`, `down`, `select` and `back`. In game, F7 toggles the menu by default. Use Up, Down, Enter and Backspace to navigate.
 
 ```lua
 local open, selected = false, 1
@@ -58,14 +81,14 @@ The [Inspector Menu](../examples/inspector-menu/README.md) example builds on thi
 
 ## Limits
 
-Each package gets a separate state with 4 MiB of memory, a per-callback instruction budget and a bounded log. The host removes `load`, `loadfile`, `dofile`, `collectgarbage`, `print`, `warn`, `pcall` and `xpcall`, and offers only the `table`, `string`, `math` and `utf8` libraries. A mod that exceeds a budget or raises an error is stopped and reported. The others keep running.
+Each mod gets 4 MiB of Lua memory. The host provides the `table`, `string`, `math` and `utf8` libraries, with file loading, console output and garbage collector controls removed. `pcall` returns ordinary errors to the script. Instruction and time budget failures end the callback.
+
+In game, each mod gets a default budget of 1 million instructions and 20 ms per tick, with separate limits on native calls, log lines and overlay text. The Lua host disables a mod after five consecutive callback errors. Editing its entry file or package triggers a reload.
 
 ## Packages
 
-`mod.json` declares `schema: 1`, `id`, `name`, `version`, `language`, `kind` and an `entry` file present in the ZIP. A bundle is a ZIP with a `profile.json` and the original packages under `packages/<id>.zip`. Run one with the Lua host:
+`mod.json` declares `schema: 1`, `id`, `name`, `version`, `language: "lua"`, `kind` and an `entry` file present in the folder or ZIP. A bundle is a ZIP with a `profile.json` and the original packages under `packages/<id>.zip`. You can install a Lua bundle in game or run it against the demo backend with the terminal preview.
 
 ```powershell
 cargo run --locked -p palmhook-lua -- preview <path>\vi-mod-bundle.zip
 ```
-
-A desktop Mod Manager that imports packages and exports bundles is planned as its own app.

@@ -52,10 +52,21 @@ describe.skipIf(!built)("published site", () => {
 
   test("starter downloads hold no game files", async () => {
     for (const zip of all.filter((f) => f.endsWith(".zip"))) {
-      const list = Bun.spawnSync(["tar", "-tf", zip]).stdout.toString().split(/\r?\n/).filter(Boolean);
+      const result = Bun.spawnSync(["tar", "-tf", zip]);
+      expect(result.exitCode).toBe(0);
+      const list = result.stdout.toString().split(/\r?\n/).filter(Boolean);
       expect(list.filter((entry) => FORBIDDEN.test(entry))).toEqual([]);
     }
   }, 60_000);
+
+  test("the Lua starter is an installable script bundle", () => {
+    const downloads = join(dist, "downloads");
+    expect(existsSync(join(downloads, "csharp-starter.zip"))).toBe(false);
+    const result = Bun.spawnSync(["tar", "-xOf", join(downloads, "lua-starter.zip"), "mod.json"]);
+    expect(result.exitCode).toBe(0);
+    const manifest = JSON.parse(result.stdout.toString());
+    expect(manifest).toMatchObject({ schema: 1, id: "hello", language: "lua", kind: "script", entry: "mod.lua" });
+  });
 
   test("game data is names and hashes only", () => {
     const data = JSON.parse(readFileSync(join(dist, "game-data.json"), "utf8"));

@@ -2,7 +2,7 @@
 
 A Lua example with a row selector and Entity and Session pages. The Entity page reads model, heading, position and screen projection. The Session page reads the game timer and current outfit.
 
-It runs in the Lua host (`crates/palmhook-lua`) against demo data. The Lua host is not connected to a running game yet; see [docs/lua.md](../../docs/lua.md). The host's tests run this example (`inspector_menu_navigates_and_reads_native_data`).
+Copy this folder into `mods\lua\` to use it with the in-game companion. Press F7 to open it. The terminal preview runs the same mod against demo data. [Lua guide](../../docs/lua.md)
 
 To run it in the terminal, put it in a bundle: a ZIP holding `profile.json` and the package ZIP under `packages/inspector-menu.zip`.
 

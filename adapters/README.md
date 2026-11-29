@@ -1,24 +1,37 @@
 # Runtime adapters
 
-Players do not use this folder. The installer (coming with the first release) downloads ready-built runtimes (see [installer/README.md](../installer/README.md)).
+Palmhook's two adapters link the same mod host and D3D12 overlay into upstream runtime source. Windows players can use the [installer](../installer/README.md) with an assembled release folder. Runtime maintainers can also use the [integration guide](../docs/install/other-forks.md).
 
-These patches add the Palmhook mod host to each runtime. They are for:
-
-- **CI**, which builds the Palmhook-enabled runtimes from each upstream tag plus its patch (`.github/workflows/runtime-builds.yml`);
-- **runtime maintainers** who want to merge mod support into their runtime (see [Other runtimes](../docs/install/other-forks.md));
-- **developers** who build an enabled runtime themselves.
-
-| Folder | Runtime | Base commit | In game |
+| Adapter | Upstream release | Source commit | Original executable |
 | --- | --- | --- | --- |
-| [`scarlettport`](scarlettport/README.md) | [ScarlettPort](https://github.com/ZigZagBoi1/ScarlettPort) 0.5.7 | `e47f23f` | Mod menu verified |
-| [`victory-nvidia`](victory-nvidia/README.md) | [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) | `63b902f` | Mod menu verified |
+| [ScarlettPort](scarlettport/README.md) | [v0.5.7](https://github.com/ZigZagBoi1/ScarlettPort/releases/tag/v0.5.7) | `e47f23f` | `runtime/ScarlettPort-Runtime.exe` |
+| [VIctory-NVIDIA](victory-nvidia/README.md) | [v2026.11.28.01](https://github.com/trustno1-coder/VIctory-NVIDIA/releases/tag/v2026.11.28.01) | `63b902f` | `victory.exe` |
 
-Each patch is plain `git diff` output against its base commit and touches four places: install and shutdown in the runtime's `run.rs`, the overlay at present, the input capture filter, and a small adapter crate. With no `mods` folder and no hook setting, the patched runtime behaves as before.
+The patches add the script hook, present-time overlay, input capture and adapter crate. Existing local builds demonstrated the mod menu. Those builds included additional runtime changes. The installer presets treat the clean adapter builds as experimental pending their own in-game checks.
 
-The patches take `palmhook-host` and `palmhook-overlay-d3d12` from this repository as git dependencies at tag `v0.1.0`. That resolves once the repository is public and tagged. Each folder's README shows how to build against a local checkout instead.
+## Build
 
-Both runtimes are GPL-3.0-or-later, and so are the patches.
+Use PowerShell 7 on Windows x64 with Git, Rust through rustup, and Visual Studio Build Tools with the Desktop development with C++ workload and a Windows SDK. Each runtime selects its pinned Rust toolchain. The commands in the adapter readmes clone the matching upstream commit and use [build-runtime.ps1](build-runtime.ps1) from this Palmhook checkout.
 
-## Regenerating a patch
+The build script checks the pinned commit, applies the patch to a clean disposable runtime checkout, points Cargo at this checkout's shared host crates, and builds with the locked dependencies. It writes the executable, SHA-256 and a build receipt identifying the two source commits, lockfile, adapter patch and compiler. Use `-CheckOnly` in place of `-OutputDirectory` to apply the patch and check locked dependency resolution without compiling. Use `-Offline` when the toolchain and dependencies are already cached.
 
-When the host crates change an API the adapters use (`HostInfo`, `install_from_env`, `shutdown`, `capture`, `OverlayTarget`, `ModLayer`), update the adapter in a checkout of the runtime, check it as its README describes, and export it again with `git diff <base> > palmhook-adapter.patch`. Use `git diff`, not `git format-patch`, so no author email ends up in the file.
+The standalone enabled executables are installed beside their matching upstream executables. Keep the upstream runtime's D3D12 Agility SDK and optional graphics libraries available in the locations required by that runtime. No proprietary game files are needed to compile either adapter.
+
+The [Runtime builds workflow](../.github/workflows/runtime-builds.yml) runs both pinned builds, then uses [make_release_folder.py](../tools/make_release_folder.py) to assemble the installer test folder with the enabled executables, menu, Lua companion and installer. The original executable hashes in [the presets](../installer/runtime-presets.json) come from the upstream releases linked above. The workflow uploads artifacts for review.
+
+## Test the mapped title image
+
+Build the test companion in the Palmhook checkout with `cargo build --locked --release -p palmhook-lua-mod`. This produces `target/release/palmhook_lua.dll`. Set the variables below to absolute paths to your Xbox 1.0.2.1 executable and that DLL, then run the command from the patched runtime workspace. You can also choose a scratch directory for the prepared image. The test skips if the executable or companion variable is unset.
+
+| Runtime workspace | Title executable | Companion | Scratch directory | Command |
+| --- | --- | --- | --- | --- |
+| ScarlettPort `engine/` | `SCARLETT_TEST_TITLE_EXE` | `SCARLETT_TEST_COMPANION` | `SCARLETT_TEST_IMAGES` | `cargo test --locked -p scarlett-mods --test real_image -- --nocapture` |
+| VIctory-NVIDIA root | `VICTORY_TEST_TITLE_EXE` | `VICTORY_TEST_COMPANION` | `VICTORY_TEST_IMAGES` | `cargo test --locked -p victory-mods --test real_image -- --nocapture` |
+
+Both pinned adapters passed with the packaged Lua DLL. The test maps the title image without binding its imports or starting it. It checks the tick detour and the unchanged timer wrapper, then captures the SDK's ABI v3 host identification and verifies that all 1,191 profiled wrappers passed with zero failures. An in-process probe verifies that no tick was delivered.
+
+## Regenerate a patch
+
+Check out a disposable worktree at the preset's upstream commit and apply the adapter patch. Update the integration and check it against this Palmhook checkout. Before exporting, remove the local `[patch]` override from the runtime manifest and stage new adapter files. Export the complete diff against the pinned commit with `git diff <base>` using Git's `--output` option so the patch retains its encoding. Run `git apply --check` in a second clean checkout.
+
+The patches use GPL-3.0-or-later, consistent with the runtime code they modify. The corresponding source is the pinned upstream checkout, its adapter patch and the Palmhook source commit recorded in the build receipt. See [NOTICE.md](../NOTICE.md) for credits.

@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 9a656d8..d28b4c3 100644
+index 9a656d8..72d2ecd 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -311,6 +311,24 @@ version = "0.2.4"
@@ -52,7 +52,7 @@ index 9a656d8..d28b4c3 100644
   "tempfile",
   "tracing",
   "victory-formats",
-@@ -717,6 +739,15 @@ dependencies = [
+@@ -717,6 +739,16 @@ dependencies = [
   "windows-sys",
  ]
  
@@ -62,6 +62,7 @@ index 9a656d8..d28b4c3 100644
 +dependencies = [
 + "anyhow",
 + "palmhook-host",
++ "tracing-subscriber",
 + "victory-loader",
 +]
 +
@@ -404,10 +405,10 @@ index 933e31a..ceb9494 100644
              }
 diff --git a/crates/victory-mods/Cargo.toml b/crates/victory-mods/Cargo.toml
 new file mode 100644
-index 0000000..389e9d7
+index 0000000..ae1db8e
 --- /dev/null
 +++ b/crates/victory-mods/Cargo.toml
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,19 @@
 +[package]
 +name = "victory-mods"
 +description = "VIctory-NVIDIA's adapter for the shared Palmhook mod host (script hook, companions, overlay, input capture)."
@@ -422,6 +423,7 @@ index 0000000..389e9d7
 +anyhow.workspace = true
 +
 +[dev-dependencies]
++tracing-subscriber.workspace = true
 +victory-loader.workspace = true
 +
 +[lints]
@@ -519,22 +521,48 @@ index 0000000..a878d82
 +}
 diff --git a/crates/victory-mods/tests/real_image.rs b/crates/victory-mods/tests/real_image.rs
 new file mode 100644
-index 0000000..21669e0
+index 0000000..8155790
 --- /dev/null
 +++ b/crates/victory-mods/tests/real_image.rs
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,138 @@
 +//! Maps the real title executable with VIctory-NVIDIA's loader, exactly as a
 +//! launch does before title code runs (TLS redirect and all), then installs
 +//! the hook and loads the real companion DLL against it. No title code runs:
 +//! the image has no entry point, imports are not bound, and nothing calls
-+//! the hooked wrapper. The companion must take ABI version 3, as the
-+//! Palmhook companion does. Skipped unless `VICTORY_TEST_TITLE_EXE` and
++//! the hooked wrapper. Build `palmhook-lua-mod` in Palmhook and give this
++//! test the resulting `palmhook_lua.dll`. Skipped unless `VICTORY_TEST_TITLE_EXE` and
 +//! `VICTORY_TEST_COMPANION` are set; `VICTORY_TEST_IMAGES` picks the
 +//! folder for the prepared image copy (default: the system temp folder).
 +
-+use std::path::PathBuf;
++use std::{
++    fs::File,
++    path::PathBuf,
++    sync::atomic::{AtomicUsize, Ordering},
++};
 +
-+use victory_mods::{CompanionSource, HOST, Mode, install, shutdown, sites};
++use tracing_subscriber::util::SubscriberInitExt;
++
++use victory_mods::{CompanionSource, HOST, Mode, abi, install, shutdown, sites};
++
++// The Lua DLL checks the real wrapper table. The probe counts any tick
++// which would have been delivered to the same set of companions.
++static TICKS: AtomicUsize = AtomicUsize::new(0);
++
++unsafe extern "C" fn count_tick(_tick: *const abi::TickV1) {
++    TICKS.fetch_add(1, Ordering::Relaxed);
++}
++
++unsafe extern "C" fn probe_shutdown() {}
++
++unsafe extern "C" fn probe_init(_host: *const abi::HostV3) -> *const abi::CompanionV1 {
++    static PROBE: abi::CompanionV1 = abi::CompanionV1 {
++        size: std::mem::size_of::<abi::CompanionV1>() as u32,
++        version: abi::VERSION_3,
++        tick: count_tick,
++        shutdown: probe_shutdown,
++    };
++    &PROBE
++}
 +
 +#[test]
 +fn the_real_mapped_image_takes_the_hook_and_every_profiled_wrapper_verifies() {
@@ -548,13 +576,15 @@ index 0000000..21669e0
 +    let images = std::env::var_os("VICTORY_TEST_IMAGES")
 +        .map(PathBuf::from)
 +        .unwrap_or_else(|| std::env::temp_dir().join("victory-real-image-test"));
-+    let receipt = images.join(format!("companion-{}.json", std::process::id()));
-+    // SAFETY: set before other threads exist in this test process.
-+    unsafe {
-+        std::env::set_var("VI_COMPANION_LOG", &receipt);
-+        std::env::remove_var("VI_COMPANION_MODE");
-+        std::env::remove_var("VI_COMPANION_MUTATION");
-+    }
++    std::fs::create_dir_all(&images).expect("test output folder");
++    let receipt = images.join(format!("companion-{}.log", std::process::id()));
++    let log = File::create(&receipt).expect("companion log");
++    let subscriber = tracing_subscriber::fmt()
++        .without_time()
++        .with_ansi(false)
++        .with_writer(log)
++        .finish()
++        .set_default();
 +
 +    let original = std::fs::read(&exe).expect("title executable");
 +    let prepared = victory_loader::prepare(&original).expect("prepare");
@@ -570,11 +600,15 @@ index 0000000..21669e0
 +        std::slice::from_raw_parts((base + rva as usize) as *const u8, len).to_vec()
 +    };
 +    assert!(
-+        sites.tick.matches(&read(sites.tick.rva, sites.tick.prologue_len)),
++        sites
++            .tick
++            .matches(&read(sites.tick.rva, sites.tick.prologue_len)),
 +        "recorded tick prologue"
 +    );
 +    assert!(
-+        sites.timer.matches(&read(sites.timer.rva, sites.timer.prologue_len)),
++        sites
++            .timer
++            .matches(&read(sites.timer.rva, sites.timer.prologue_len)),
 +        "recorded timer prologue"
 +    );
 +
@@ -586,7 +620,10 @@ index 0000000..21669e0
 +            size,
 +            sites,
 +            Mode::Tick,
-+            vec![CompanionSource::Dll(companion)],
++            vec![
++                CompanionSource::InitV3(probe_init),
++                CompanionSource::Dll(companion),
++            ],
 +            None,
 +        )
 +    }
@@ -604,18 +641,25 @@ index 0000000..21669e0
 +        "jump leaves the image for the hook"
 +    );
 +    let timer_now = read(sites.timer.rva, sites.timer.prologue_len);
-+    assert!(
-+        sites.timer.matches(&timer_now),
-+        "timer untouched"
-+    );
++    assert!(sites.timer.matches(&timer_now), "timer untouched");
 +
 +    shutdown();
-+    let json = std::fs::read_to_string(&receipt).expect("companion receipt");
++    drop(subscriber);
++    let log = std::fs::read_to_string(&receipt).expect("companion log");
 +    let _ = std::fs::remove_file(&receipt);
-+    eprintln!("{json}");
-+    assert!(json.contains("\"verified_wrappers\":1191"), "{json}");
-+    assert!(json.contains("\"failed_wrappers\":[]"), "{json}");
-+    assert!(json.contains("\"ticks\":0"), "no tick ran: {json}");
-+    // The Palmhook companion takes version 3 and records the runtime.
-+    assert!(json.contains("\"name\":\"VIctory-NVIDIA\""), "{json}");
++    eprintln!("{log}");
++    assert!(
++        log.contains("palmhook-lua: hosted by VIctory-NVIDIA "),
++        "{log}"
++    );
++    assert!(
++        log.contains("palmhook-lua: 1191 wrappers verified, 0 failed;"),
++        "{log}"
++    );
++    assert!(log.contains("palmhook-lua: stopped"), "{log}");
++    assert_eq!(
++        TICKS.load(Ordering::Relaxed),
++        0,
++        "the mapped title never ticked"
++    );
 +}

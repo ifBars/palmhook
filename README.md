@@ -7,7 +7,7 @@ Palmhook is an open-source modding kit for the Xbox build of GTA VI (version 1.0
 | Runtime | Status |
 | --- | --- |
 | ScarlettPort 0.5.7 with the Palmhook adapter | The mod menu runs in game. God mode, doors, sweat and wetness were watched working in play. |
-| VIctory-NVIDIA with the Palmhook adapter | The mod menu runs in game: it opens, draws over the game and navigates, with all 1,191 natives verified. Frame rate was unchanged with the menu loaded. |
+| VIctory-NVIDIA with the Palmhook adapter | The mod menu opens, draws over Story and accepts navigation input. The adapter verified all 1,191 wrappers on the mapped game image. |
 | Other runtimes of the VIctory lineage | Not supported yet. [Porting the adapter](docs/install/other-forks.md) is four small integration points. |
 
 The SDK has 1,191 natives for this build: 278 written by hand and 913 generated. Each one passed a static check against the executable, an emulator run of its wrapper, and a check on the real mapped image. Those checks show that Palmhook calls each native correctly. They do not show what every native does in the game; see [Natives](docs/natives.md).
@@ -18,9 +18,14 @@ There are no screenshots here. The project publishes no game images, by policy.
 
 You need a legally owned copy of the game and a working install of a supported runtime. Palmhook does not provide either.
 
-**The installer (coming with the first release).** Run `palmhook-setup`. It finds your runtime, downloads the Palmhook-enabled build of that exact version, places it beside the original without changing it, creates the `mods` folder, installs the mod menu and adds a "Play with mods" shortcut. Running it again updates or repairs. The design is in [installer/README.md](installer/README.md).
+The Windows installer matches the runtime executable by SHA-256. It installs the matching Palmhook build beside it, adds the bundled mods and writes a `Play with Palmhook.cmd` launcher. During local testing, run the installer from your assembled release folder. For example, in PowerShell:
 
-**Until then (advanced).** Build the Palmhook-enabled runtime yourself and copy mods into its `mods` folder. The steps are in the install guide for your runtime:
+```powershell
+.\palmhook-setup.exe --from . --dry-run "C:\Games\ScarlettPort"
+.\palmhook-setup.exe --from . "C:\Games\ScarlettPort"
+```
+
+Use your own runtime path. If setup cannot match your executable, use the [runtime request guide](docs/install/request-a-runtime.md). For manual builds and runtime-specific launch options, see the install guides.
 
 - [ScarlettPort](docs/install/scarlettport.md)
 - [VIctory-NVIDIA](docs/install/victory-nvidia.md)
@@ -29,7 +34,9 @@ Mods change the game only when the launch sets `VI_COMPANION_MUTATION=1`. Withou
 
 ## Write a mod
 
-A mod is a Windows DLL written in Rust. The SDK exports the entry points for you:
+For a Lua mod, start with the [hello example](examples/lua/hello). Install `mods/palmhook_lua.dll`, then copy the example folder to `mods/lua/hello`. The companion runs the script on game ticks. See the [Lua guide](docs/lua.md) for the package format and available calls.
+
+For a Rust mod, build a Windows DLL. The SDK exports its entry points for you.
 
 ```rust
 use palmhook::NativeContext;
@@ -77,10 +84,11 @@ Start with [Your first mod](docs/first-mod.md), which builds [`templates/hello-m
 | `crates/palmhook-host` | The runtime-neutral mod host that runtimes link: hook, mod loader, overlay and input state |
 | `crates/palmhook-overlay-d3d12` | Draws mod pictures onto a D3D12 back buffer |
 | `crates/palmhook-menu` | The mod menu (`palmhook_menu.dll`) |
-| `crates/palmhook-lua` | Runs Lua mod bundles against a backend (preview only for now) |
+| `crates/palmhook-lua` | Loads Lua packages and provides the terminal preview |
+| `crates/palmhook-lua-mod` | Runs Lua packages in game (`palmhook_lua.dll`) |
 | `templates/hello-mod` | The smallest useful mod |
 | `adapters/` | Patches that add the host to each runtime, for CI and runtime maintainers |
-| `installer/` | The installer design |
+| `installer/` | Runtime presets and installer instructions |
 | `tools/` | Native verifiers, generators and the publishing check (Python) |
 | `website/` | The documentation site and native explorer (Bun) |
 | `examples/` | A Lua example and the story co-op companion (reference only) |
@@ -91,7 +99,7 @@ Build and test with `cargo test --workspace`. See [CONTRIBUTING.md](CONTRIBUTING
 
 - A native does the wrong thing: use the **Native not working** issue form and follow [Reporting native issues](docs/reporting-native-issues.md).
 - Anything else that breaks: use the **Bug report** form. Include your runtime and version, Windows version, GPU and driver, and the receipts described in the install guide.
-- Support for another runtime: use the **Runtime or adapter request** form.
+- Support for another runtime: follow the [runtime request guide](docs/install/request-a-runtime.md).
 - Questions and ideas: GitHub Discussions.
 - Security problems: report them privately, see [SECURITY.md](SECURITY.md).
 

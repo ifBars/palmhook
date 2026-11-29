@@ -1,6 +1,6 @@
 # Palmhook adapter for ScarlettPort
 
-> Players will not need this: the Palmhook installer (coming with the first release) downloads a ready-built runtime. This patch is for CI, runtime maintainers and developers; see [the adapters overview](../README.md).
+For installer packages and build prerequisites, see the [adapters overview](../README.md).
 
 This patch adds the Palmhook mod host to ScarlettPort. With no `mods` folder and no `SCARLETT_SCRIPT_HOOK`, the runtime behaves as before.
 
@@ -8,42 +8,17 @@ This patch adds the Palmhook mod host to ScarlettPort. With no `mods` folder and
 - Base commit: `e47f23f49390fcf9741cd5af88ced88880c62659` ("Release 0.5.7: launcher version and README notes")
 - Patch: `palmhook-adapter.patch` (plain `git diff` against the base, 13 files)
 
-## Apply
+## Build
 
-```sh
-git clone https://github.com/ZigZagBoi1/ScarlettPort.git
-cd ScarlettPort
-git checkout e47f23f49390fcf9741cd5af88ced88880c62659
-git apply --check path/to/palmhook-adapter.patch
-git apply path/to/palmhook-adapter.patch
-cd engine
-cargo build --release
+Run these commands from the Palmhook repository root with PowerShell 7. The patch targets the source of [upstream v0.5.7](https://github.com/ZigZagBoi1/ScarlettPort/releases/tag/v0.5.7).
+
+```powershell
+git clone https://github.com/ZigZagBoi1/ScarlettPort.git ../ScarlettPort
+git -C ../ScarlettPort checkout --detach e47f23f49390fcf9741cd5af88ced88880c62659
+./adapters/build-runtime.ps1 -Runtime scarlettport -Checkout ../ScarlettPort -OutputDirectory ../scarlettport-build
 ```
 
-The Rust workspace is in `engine/`. Paths below are relative to it.
-
-## The Palmhook dependency
-
-The patch takes the shared host as a git dependency in `engine/Cargo.toml`:
-
-```toml
-palmhook-host = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
-palmhook-overlay-d3d12 = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
-```
-
-This resolves only once the Palmhook repository is public and has the tag `v0.1.0`.
-
-The patched `Cargo.lock` lists the two Palmhook crates without a source line, because the tagged commit is not known yet. Cargo locks them on the first build. A build with `--locked` fails until the lock file is updated once.
-
-To build against a local copy of Palmhook, add this to `engine/Cargo.toml` and adjust the paths:
-
-```toml
-[patch."https://github.com/ifBars/palmhook"]
-palmhook-host = { path = "../../palmhook/crates/palmhook-host" }
-palmhook-overlay-d3d12 = { path = "../../palmhook/crates/palmhook-overlay-d3d12" }
-```
-
-With the `[patch]` section, Cargo does not fetch the git repository, so it also works offline. You can instead replace the two `git = ..., tag = ...` entries with `path = ...` entries.
+The runtime workspace is `engine/`. The script adds a local Cargo override for the two Palmhook crates and uses the pinned runtime lockfile. If you apply the patch by hand and use the git-tag dependencies as written, Cargo needs the published Palmhook tag and must add its source entries to the lockfile before you can use a locked build.
 
 ## Integration points
 
@@ -67,18 +42,18 @@ The host reads each of these as `PALMHOOK_<NAME>` first, then as `SCARLETT_<NAME
 
 The runtime itself reads `SCARLETT_HIDE_PADS` (for example `0` or `0,2`). It has no `PALMHOOK_` form.
 
-The opt-in test reads `SCARLETT_TEST_TITLE_EXE`, `SCARLETT_TEST_COMPANION` and, optionally, `SCARLETT_TEST_IMAGES`.
+The [real-image test](../README.md#test-the-mapped-title-image) uses the packaged `palmhook_lua.dll` and reads `SCARLETT_TEST_TITLE_EXE`, `SCARLETT_TEST_COMPANION` and, optionally, `SCARLETT_TEST_IMAGES`.
 
 ## What was verified
 
 - `git apply --check` passes on a fresh checkout of the base commit. Applying the patch gives the same tree that was compiled.
-- With the Palmhook crates as local path dependencies, `cargo check --workspace --all-targets` passes in `engine/`, with no new warnings.
+- With the Palmhook crates as local path dependencies, `cargo check --workspace --all-targets` passes in the historical adapter checkout.
 - `cargo check -p scarlett-gpu --tests --features diagnostics` passes. This covers the overlay readback test in `modlayer.rs`.
 - `cargo test -p scarlett-mods` passes. `tests/real_image.rs` skips cleanly when its variables are unset.
 - `cargo test -p scarlett-hle --lib gameinput` passes (18 tests).
 - The git dependency form resolves and checks when the URL points at a local repository with the tag `v0.1.0`.
 
-In-game status: see the support table in the [Palmhook README](../../README.md).
+The local menu smoke used an earlier runtime with additional changes. See the [adapters overview](../README.md) for the clean build status.
 
 ## Licence
 

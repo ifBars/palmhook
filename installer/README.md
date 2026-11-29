@@ -1,69 +1,55 @@
-# palmhook-setup (design)
+# Palmhook setup
 
-> **Not built yet.** This describes the installer planned for the first release. Until it exists, players follow the manual install in [docs/install](../docs/install/scarlettport.md).
+Download `palmhook-setup.exe` from the [Palmhook releases page](https://github.com/ifBars/palmhook/releases) when a release is available. Close the runtime and run setup from its folder, or drop the original runtime executable onto setup.
 
-Players never apply patches. They run one program, `palmhook-setup`, which:
+Setup matches the original executable's name and SHA-256 against `runtimes.json`. It verifies each asset before installing it. For an adapter build, it installs a separate executable beside the original. A runtime that already includes the Palmhook host gets just the mods and launcher.
 
-1. **Finds the runtime.** It looks for known runtime folders (or asks for one) and computes the SHA-256 of the runtime's executable (`scarlett.exe`, `victory.exe`).
-2. **Identifies the version** by that hash in `runtimes.json`. An unknown hash is refused with a clear message: the runtime name and version if they can be read, and a link to the **Runtime or adapter request** issue form. Nothing is changed.
-3. **Downloads the Palmhook-enabled build** of that exact runtime version from this repository's GitHub releases. CI builds it from the upstream tag plus the adapter patch in [`adapters/`](../adapters/README.md) (see `.github/workflows/runtime-builds.yml`), so its GPL source is the upstream source plus the patch. The download is checked against the SHA-256 in `runtimes.json` before use.
-4. **Installs it beside the original**, under a new file name (for example `scarlett-palmhook.exe`), and never overwrites or edits the original executable, the game files or the runtime's cache.
-5. **Creates the `mods` folder** beside it and installs the mod menu (`palmhook_menu.dll`).
-6. **Adds a "Play with mods" shortcut** that starts the enabled build with the default settings.
+Start with `Play with Palmhook.cmd` or follow the instructions printed by setup. The original executable, game files and runtime cache stay in place.
 
-Running it again checks every installed file against the manifest, repairs what differs, and updates to the newest release for the same runtime version. An uninstall option removes only the files it installed, which it records in `palmhook-install.json` beside them.
-
-The installer works offline except for the manifest and release downloads from `github.com/ifBars/palmhook`. It never contacts game or Xbox services, and never downloads game files.
-
-## Manifest: `runtimes.json`
-
-Published as a release asset and fetched by the installer. One entry per supported runtime version:
-
-```json
-{
-  "schema": 1,
-  "palmhook": "0.1.0",
-  "runtimes": [
-    {
-      "runtime": "ScarlettPort",
-      "version": "0.5.7",
-      "upstream": "https://github.com/ZigZagBoi1/ScarlettPort",
-      "upstream_commit": "e47f23f49390fcf9741cd5af88ced88880c62659",
-      "executable": "scarlett.exe",
-      "original_sha256": "<SHA-256 of the released scarlett.exe>",
-      "adapter": "adapters/scarlettport/palmhook-adapter.patch",
-      "asset": "scarlettport-0.5.7-palmhook-0.1.0.zip",
-      "asset_sha256": "<SHA-256 of the asset>",
-      "install_as": "scarlett-palmhook.exe",
-      "status": "verified-in-game"
-    }
-  ],
-  "mods": [
-    {
-      "name": "palmhook-menu",
-      "asset": "palmhook-menu-0.1.0.dll",
-      "asset_sha256": "<SHA-256>",
-      "install_as": "mods/palmhook_menu.dll"
-    }
-  ]
-}
+```powershell
+.\palmhook-setup.exe --status "<runtime folder>"
+.\palmhook-setup.exe --uninstall "<runtime folder>"
+.\palmhook-setup.exe --request "<original runtime exe>"
 ```
+
+Run setup again to update or repair. If it has to replace a file it did not install, or a file you edited, it keeps a backup. Uninstall removes unchanged files recorded in `palmhook-install.json` and preserves your own mods and edited files.
+
+If your exact runtime build is missing, setup prints a support request link. You can also generate a link without downloading a release. See [Request a runtime](../docs/install/request-a-runtime.md).
+
+## Install from a release folder
+
+If `runtimes.json` and its assets are next to `palmhook-setup.exe`, setup uses them offline. Use `--from` to point it at a different release folder. `--dry-run` shows what setup would change.
+
+```powershell
+.\palmhook-setup.exe --from "<release folder>" --dry-run "<runtime folder>"
+.\palmhook-setup.exe --from "<release folder>" "<runtime folder>"
+```
+
+## Assemble release assets
+
+Build `palmhook-setup`, `palmhook-menu` and `palmhook-lua-mod` in release mode, then package them with the enabled runtime executables. Keep the output folder outside Git.
+
+```powershell
+python -I tools/make_release_folder.py --out "<release folder>" `
+  --runtime scarlettport "enabled=<adapted scarlett.exe>" `
+  --runtime victory-nvidia "enabled=<adapted victory.exe>" `
+  --mod target/release/palmhook_menu.dll `
+  --mod target/release/palmhook_lua.dll `
+  --setup target/release/palmhook-setup.exe
+```
+
+[Runtime presets](runtime-presets.json) pin upstream releases, their original executable hashes and adapter commits. Use the pinned hash only when the enabled build comes from the corresponding upstream source plus the adapter. For a different original executable, supply `original=<path>` or `original-sha256=<hash>` and set the matching executable name, version and upstream commit. See [make_release_folder.py](../tools/make_release_folder.py) for custom runtimes and builds that already include the host.
+
+## Manifest fields
 
 | Field | Meaning |
 | --- | --- |
-| `runtime`, `version` | What the player sees |
-| `upstream`, `upstream_commit` | The source the enabled build was made from |
-| `executable` | The runtime file to hash |
-| `original_sha256` | SHA-256 of the unmodified runtime executable this entry matches |
-| `adapter` | The patch applied to `upstream_commit` |
-| `asset`, `asset_sha256` | The release asset to download and its hash |
-| `install_as` | File name beside the original |
-| `status` | `verified-in-game`, `in-progress` or `experimental`; shown before install |
+| `schema`, `palmhook` | Manifest format version and Palmhook release version |
+| `runtimes[].runtime`, `version` | Runtime name and version shown in setup |
+| `upstream`, `upstream_commit`, `adapter` | Source and patch for an enabled build |
+| `executable`, `original_sha256` | Original runtime executable name and SHA-256 |
+| `asset`, `asset_sha256`, `install_as` | Enabled executable asset, hash and destination name. Omit all three when the original already includes Palmhook |
+| `status`, `notes` | Runtime validation status and launch instructions shown in setup |
+| `mods[]` | DLL assets to install. Each lists `name`, `version`, `asset`, `asset_sha256` and `install_as`. The destination is `mods/<filename>.dll` |
 
-The game itself is identified separately: at start-up the Palmhook host checks the game executable's BLAKE3 (`b99f876b…9e93` for Xbox 1.0.2.1) and refuses mods on any other build.
-
-## Open questions
-
-- Which runtime versions to support first: the release executables of ScarlettPort 0.5.7, and a tagged VIctory-NVIDIA release.
-- Whether a runtime's own launcher can start the enabled build directly (ScarlettPort's launcher accepts a local build), which would make the shortcut optional.
-- Code signing for the installer and the enabled builds, to reduce antivirus false positives.
+Setup checks the runtime executable. At startup the Palmhook host separately checks the game executable's BLAKE3 against the supported Xbox build.

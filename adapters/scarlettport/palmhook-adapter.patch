@@ -1,5 +1,5 @@
 diff --git a/engine/Cargo.lock b/engine/Cargo.lock
-index 718fce4..ce7dae9 100644
+index 718fce4..9e15225 100644
 --- a/engine/Cargo.lock
 +++ b/engine/Cargo.lock
 @@ -311,6 +311,24 @@ version = "0.2.4"
@@ -52,7 +52,7 @@ index 718fce4..ce7dae9 100644
   "scarlett-formats",
   "scarlett-gpu",
   "scarlett-loader",
-@@ -472,6 +494,15 @@ dependencies = [
+@@ -472,6 +494,16 @@ dependencies = [
   "windows-sys",
  ]
  
@@ -63,6 +63,7 @@ index 718fce4..ce7dae9 100644
 + "anyhow",
 + "palmhook-host",
 + "scarlett-loader",
++ "tracing-subscriber",
 +]
 +
  [[package]]
@@ -519,10 +520,10 @@ index 662ad15..be65686 100644
              scan_code: u32::from(virtual_key) + 0x100,
 diff --git a/engine/crates/scarlett-mods/Cargo.toml b/engine/crates/scarlett-mods/Cargo.toml
 new file mode 100644
-index 0000000..a0002f9
+index 0000000..45db630
 --- /dev/null
 +++ b/engine/crates/scarlett-mods/Cargo.toml
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,19 @@
 +[package]
 +name = "scarlett-mods"
 +description = "ScarlettPort's adapter for the shared Palmhook mod host (script hook, companions, overlay, input capture)."
@@ -537,6 +538,7 @@ index 0000000..a0002f9
 +anyhow.workspace = true
 +
 +[dev-dependencies]
++tracing-subscriber.workspace = true
 +scarlett-loader.workspace = true
 +
 +[lints]
@@ -597,22 +599,48 @@ index 0000000..1489b9c
 +}
 diff --git a/engine/crates/scarlett-mods/tests/real_image.rs b/engine/crates/scarlett-mods/tests/real_image.rs
 new file mode 100644
-index 0000000..f57bf10
+index 0000000..962046a
 --- /dev/null
 +++ b/engine/crates/scarlett-mods/tests/real_image.rs
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,138 @@
 +//! Maps the real title executable with ScarlettPort's loader, exactly as a
 +//! launch does before title code runs (TLS redirect and all), then installs
 +//! the hook and loads the real companion DLL against it. No title code runs:
 +//! the image has no entry point, imports are not bound, and nothing calls
-+//! the hooked wrapper. The companion must take ABI version 3, as the
-+//! Palmhook companion does. Skipped unless `SCARLETT_TEST_TITLE_EXE` and
++//! the hooked wrapper. Build `palmhook-lua-mod` in Palmhook and give this
++//! test the resulting `palmhook_lua.dll`. Skipped unless `SCARLETT_TEST_TITLE_EXE` and
 +//! `SCARLETT_TEST_COMPANION` are set; `SCARLETT_TEST_IMAGES` picks the
 +//! folder for the prepared image copy (default: the system temp folder).
 +
-+use std::path::PathBuf;
++use std::{
++    fs::File,
++    path::PathBuf,
++    sync::atomic::{AtomicUsize, Ordering},
++};
 +
-+use scarlett_mods::{CompanionSource, HOST, Mode, install, shutdown, sites};
++use tracing_subscriber::util::SubscriberInitExt;
++
++use scarlett_mods::{CompanionSource, HOST, Mode, abi, install, shutdown, sites};
++
++// The Lua DLL checks the real wrapper table. The probe counts any tick
++// which would have been delivered to the same set of companions.
++static TICKS: AtomicUsize = AtomicUsize::new(0);
++
++unsafe extern "C" fn count_tick(_tick: *const abi::TickV1) {
++    TICKS.fetch_add(1, Ordering::Relaxed);
++}
++
++unsafe extern "C" fn probe_shutdown() {}
++
++unsafe extern "C" fn probe_init(_host: *const abi::HostV3) -> *const abi::CompanionV1 {
++    static PROBE: abi::CompanionV1 = abi::CompanionV1 {
++        size: std::mem::size_of::<abi::CompanionV1>() as u32,
++        version: abi::VERSION_3,
++        tick: count_tick,
++        shutdown: probe_shutdown,
++    };
++    &PROBE
++}
 +
 +#[test]
 +fn the_real_mapped_image_takes_the_hook_and_every_profiled_wrapper_verifies() {
@@ -626,13 +654,15 @@ index 0000000..f57bf10
 +    let images = std::env::var_os("SCARLETT_TEST_IMAGES")
 +        .map(PathBuf::from)
 +        .unwrap_or_else(|| std::env::temp_dir().join("scarlett-real-image-test"));
-+    let receipt = images.join(format!("companion-{}.json", std::process::id()));
-+    // SAFETY: set before other threads exist in this test process.
-+    unsafe {
-+        std::env::set_var("VI_COMPANION_LOG", &receipt);
-+        std::env::remove_var("VI_COMPANION_MODE");
-+        std::env::remove_var("VI_COMPANION_MUTATION");
-+    }
++    std::fs::create_dir_all(&images).expect("test output folder");
++    let receipt = images.join(format!("companion-{}.log", std::process::id()));
++    let log = File::create(&receipt).expect("companion log");
++    let subscriber = tracing_subscriber::fmt()
++        .without_time()
++        .with_ansi(false)
++        .with_writer(log)
++        .finish()
++        .set_default();
 +
 +    let original = std::fs::read(&exe).expect("title executable");
 +    let prepared = scarlett_loader::prepare(&original).expect("prepare");
@@ -648,11 +678,15 @@ index 0000000..f57bf10
 +        std::slice::from_raw_parts((base + rva as usize) as *const u8, len).to_vec()
 +    };
 +    assert!(
-+        sites.tick.matches(&read(sites.tick.rva, sites.tick.prologue_len)),
++        sites
++            .tick
++            .matches(&read(sites.tick.rva, sites.tick.prologue_len)),
 +        "recorded tick prologue"
 +    );
 +    assert!(
-+        sites.timer.matches(&read(sites.timer.rva, sites.timer.prologue_len)),
++        sites
++            .timer
++            .matches(&read(sites.timer.rva, sites.timer.prologue_len)),
 +        "recorded timer prologue"
 +    );
 +
@@ -664,7 +698,10 @@ index 0000000..f57bf10
 +            size,
 +            sites,
 +            Mode::Tick,
-+            vec![CompanionSource::Dll(companion)],
++            vec![
++                CompanionSource::InitV3(probe_init),
++                CompanionSource::Dll(companion),
++            ],
 +            None,
 +        )
 +    }
@@ -682,24 +719,31 @@ index 0000000..f57bf10
 +        "jump leaves the image for the hook"
 +    );
 +    let timer_now = read(sites.timer.rva, sites.timer.prologue_len);
-+    assert!(
-+        sites.timer.matches(&timer_now),
-+        "timer untouched"
-+    );
++    assert!(sites.timer.matches(&timer_now), "timer untouched");
 +
 +    shutdown();
-+    let json = std::fs::read_to_string(&receipt).expect("companion receipt");
++    drop(subscriber);
++    let log = std::fs::read_to_string(&receipt).expect("companion log");
 +    let _ = std::fs::remove_file(&receipt);
-+    eprintln!("{json}");
-+    assert!(json.contains("\"verified_wrappers\":1191"), "{json}");
-+    assert!(json.contains("\"failed_wrappers\":[]"), "{json}");
-+    assert!(json.contains("\"ticks\":0"), "no tick ran: {json}");
-+    // The Palmhook companion takes version 3 and records the runtime.
-+    assert!(json.contains("\"name\":\"ScarlettPort\""), "{json}");
++    eprintln!("{log}");
++    assert!(
++        log.contains("palmhook-lua: hosted by ScarlettPort "),
++        "{log}"
++    );
++    assert!(
++        log.contains("palmhook-lua: 1191 wrappers verified, 0 failed;"),
++        "{log}"
++    );
++    assert!(log.contains("palmhook-lua: stopped"), "{log}");
++    assert_eq!(
++        TICKS.load(Ordering::Relaxed),
++        0,
++        "the mapped title never ticked"
++    );
 +}
 diff --git a/engine/docs/SCRIPT-HOOK.md b/engine/docs/SCRIPT-HOOK.md
 new file mode 100644
-index 0000000..79ddae8
+index 0000000..c6831b5
 --- /dev/null
 +++ b/engine/docs/SCRIPT-HOOK.md
 @@ -0,0 +1,45 @@
@@ -747,4 +791,4 @@ index 0000000..79ddae8
 +
 +## Status
 +
-+The shared crates' tests (`cargo test` in the Palmhook repository) cover this: companions of versions 1, 2 and 3 tick in order on one frame, the version 2 one's picture and input capture reach the shared state, the version 3 one reads the runtime's description, and shutdown clears both. A WARP test there draws pictures over a cleared buffer and reads back the expected premultiplied blend, with pixels outside the picture unchanged; `modlayer.rs` keeps the same test on our own device (`--features diagnostics`). `crates/scarlett-mods/tests/real_image.rs` (opt-in) maps the real executable with the loader, installs the hook on it and loads the companion, and expects the companion to verify all 1191 profiled wrappers; no title code runs in that test. Set `SCARLETT_TEST_TITLE_EXE` and `SCARLETT_TEST_COMPANION` to run it; without them it skips. In-game results are recorded in the Palmhook repository's documentation.
++The shared crates' tests (`cargo test` in the Palmhook repository) cover this: companions of versions 1, 2 and 3 tick in order on one frame, the version 2 one's picture and input capture reach the shared state, the version 3 one reads the runtime's description, and shutdown clears both. A WARP test there draws pictures over a cleared buffer and reads back the expected premultiplied blend, with pixels outside the picture unchanged; `modlayer.rs` keeps the same test on our own device (`--features diagnostics`). `crates/scarlett-mods/tests/real_image.rs` (opt-in) maps the real executable with the loader, installs the hook on it and loads the companion, and expects the companion to verify all 1191 profiled wrappers; no title code runs in that test. Set `SCARLETT_TEST_TITLE_EXE` to the title executable and `SCARLETT_TEST_COMPANION` to `palmhook_lua.dll` (built from Palmhook with `cargo build --locked --release -p palmhook-lua-mod`); without them it skips. In-game results are recorded in the Palmhook repository's documentation.

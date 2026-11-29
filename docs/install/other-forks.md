@@ -1,6 +1,6 @@
 # Other runtimes
 
-This page is for maintainers of other PC runtimes for the Xbox build, such as other forks of the VIctory lineage. Players: if your runtime is not supported, open a **Runtime or adapter request** issue.
+This page is for maintainers of other PC runtimes for the Xbox build, such as other forks of the VIctory lineage. If you want to play on a runtime Palmhook does not support, see [Request a runtime](request-a-runtime.md).
 
 The short version: merge the adapter into your runtime. It is four small integration points and it is off by default. With no `mods` folder and no hook setting, your runtime behaves exactly as before. After that, the Palmhook installer only adds mods; it never needs to patch your runtime.
 

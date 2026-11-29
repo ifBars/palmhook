@@ -3,14 +3,13 @@
 mod bundle;
 mod menu;
 pub mod preview;
+pub mod sandbox;
 
 use std::{cell::RefCell, rc::Rc};
 
-pub use bundle::{BundleError, ModBundle};
+pub use bundle::{BundleError, FolderMod, LuaSource, ModBundle, read_folder};
 pub use menu::{MenuFrame, MenuInput};
-use mlua::{
-    AnyUserData, ChunkMode, Function, HookTriggers, Lua, LuaOptions, StdLib, UserData, VmState,
-};
+use mlua::{AnyUserData, ChunkMode, Function, Lua, UserData};
 use palmhook::{
     EntityRef, Native, NativeBackend, NativeContext, PersistentCharacterId, WorldPosition,
 };
@@ -34,21 +33,7 @@ struct LuaMod {
 
 impl LuaMod {
     fn load(id: String, source: &str) -> mlua::Result<Self> {
-        let libraries = StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8;
-        let lua = Lua::new_with(libraries, LuaOptions::default())?;
-        lua.set_memory_limit(4 * 1024 * 1024)?;
-        for name in [
-            "dofile",
-            "loadfile",
-            "load",
-            "collectgarbage",
-            "print",
-            "warn",
-            "pcall",
-            "xpcall",
-        ] {
-            lua.globals().set(name, mlua::Value::Nil)?;
-        }
+        let lua = sandbox::new_lua()?;
         let update = run_bounded(&lua, || {
             lua.load(source)
                 .set_name(&id)
@@ -170,13 +155,11 @@ impl LuaMod {
     }
 }
 
+/// Instructions one preview callback may run.
+const PREVIEW_BUDGET: sandbox::Budget = sandbox::Budget::instructions(50_000);
+
 fn run_bounded<T>(lua: &Lua, run: impl FnOnce() -> mlua::Result<T>) -> mlua::Result<T> {
-    lua.set_hook(HookTriggers::new().every_nth_instruction(50_000), |_, _| {
-        Err::<VmState, _>(mlua::Error::runtime("Lua instruction budget exceeded"))
-    })?;
-    let result = run();
-    lua.remove_hook();
-    result
+    sandbox::run_bounded(lua, PREVIEW_BUDGET, run)
 }
 
 /// Only the adapter decides when it is safe to pass a native backend.

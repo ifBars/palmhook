@@ -11,14 +11,11 @@ Palmhook checks the game executable by its hash. Any other game version is refus
 
 ## Install with palmhook-setup
 
-> Coming with the first release. This section describes how it will work. Until then, use the manual install below.
+1. Close VIctory-NVIDIA. Download `palmhook-setup.exe` from the [releases page](https://github.com/ifBars/palmhook/releases) when available.
+2. Drop the original `victory.exe` onto the installer. Setup matches its SHA-256 and installs `victory-palmhook.exe` beside it.
+3. Start with `Play with Palmhook.cmd`. The launcher also accepts the arguments you normally pass to `victory.exe`.
 
-1. Download `palmhook-setup.exe` from the [releases page](https://github.com/ifBars/palmhook/releases).
-2. Run it. It finds your VIctory-NVIDIA folder and identifies the version by the SHA-256 of `victory.exe`.
-3. It downloads the Palmhook-enabled `victory.exe` built for that version and places it beside the original as a separate file. The original stays untouched.
-4. It creates the `mods` folder, installs the mod menu and adds a "Play with mods" shortcut.
-
-Running it again updates or repairs the install. An unknown VIctory-NVIDIA version is refused with a link to request support. The design is in [the installer notes](../../installer/README.md).
+Running setup again updates or repairs the installation. To remove it, run `palmhook-setup.exe --uninstall "<runtime folder>"`. If setup does not recognize your executable, see [Request a runtime](request-a-runtime.md). For local release folders, see [Palmhook setup](../../installer/README.md).
 
 ## Manual install (advanced)
 
