@@ -1,0 +1,34 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+The first public release.
+
+### SDK (`palmhook`)
+
+- Typed native calls for GTA VI Xbox 1.0.2.1: 1,191 natives with layouts for this build, 278 written by hand and 913 generated from named natives the scripts call. Each passed the static check, the emulator run and the real-image check.
+- `invoke` and `invoke_native` for any catalogued native, with argument checks before anything reaches the game.
+- Mutation off by default: state-changing natives are refused unless `VI_COMPANION_MUTATION=1`.
+- `palmhook::companion`: `export_mod!`, the `Mod` trait, overlay pictures, input capture and keyboard helpers, so a mod needs no unsafe ABI code.
+- Opt-in native trace (`PALMHOOK_TRACE_NATIVES=<file.jsonl>`): one JSON line per call with the cells sent and returned.
+- `palmhook::hashes`: named hashes for loadouts, weapons, weather, relationship groups, ammo types and story characters.
+
+### Host
+
+- `palmhook-host` 0.3.0 and `palmhook-overlay-d3d12` 0.3.0: the runtime-neutral mod host (script hook, mod loader, companion ABI versions 1 to 3, overlay and input capture state) and the D3D12 overlay, shared by every runtime.
+- Adapter patches for ScarlettPort 0.5.7 (`e47f23f`) and VIctory-NVIDIA (`63b902f`).
+
+### Mods and tools
+
+- `palmhook-menu`: the trainer-style mod menu. Runs in game on ScarlettPort. Body shape preset values now load at run time from a `body-shapes.json` you generate from your own game files.
+- `templates/hello-mod`: the smallest useful mod.
+- `palmhook-lua`: the Lua host, preview against demo data only.
+- Tools: static check, wrapper emulator, native survey, generator, native index, reference data, body shapes, and the publishing check.
+- The website and its native explorer, built from the SDK catalog only.
+
+### Known limits
+
+- VIctory-NVIDIA: in-game check in progress.
+- Natives that write through pointers are available only where the SDK knows the layout.
+- Argument meanings of generated natives come from RDR2 and are not verified.
+- The installer is not built yet.

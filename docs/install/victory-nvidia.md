@@ -1,0 +1,83 @@
+# Install on VIctory-NVIDIA
+
+Palmhook has an adapter for VIctory-NVIDIA at commit `63b902f`. The adapter builds and passes its tests, and its real-image test maps the real executable with every one of the 1,191 natives intact. **The in-game check is in progress.** Expect problems, and please report what you see.
+
+You need:
+
+- a legally owned copy of GTA VI for Xbox, version 1.0.2.1, already working under VIctory-NVIDIA;
+- Windows 10 or 11, 64-bit.
+
+Palmhook checks the game executable by its hash. Any other game version is refused; the game then starts without mods.
+
+## Install with palmhook-setup
+
+> Coming with the first release. This section describes how it will work. Until then, use the manual install below.
+
+1. Download `palmhook-setup.exe` from the [releases page](https://github.com/ifBars/palmhook/releases).
+2. Run it. It finds your VIctory-NVIDIA folder and identifies the version by the SHA-256 of `victory.exe`.
+3. It downloads the Palmhook-enabled `victory.exe` built for that version and places it beside the original as a separate file. The original stays untouched.
+4. It creates the `mods` folder, installs the mod menu and adds a "Play with mods" shortcut.
+
+Running it again updates or repairs the install. An unknown VIctory-NVIDIA version is refused with a link to request support. The design is in [the installer notes](../../installer/README.md).
+
+## Manual install (advanced)
+
+1. Install Rust (rustup) and Git. Follow VIctory-NVIDIA's own build instructions for anything else it needs.
+2. Build VIctory-NVIDIA with the adapter:
+
+   ```powershell
+   git clone https://github.com/trustno1-coder/VIctory-NVIDIA.git
+   cd VIctory-NVIDIA
+   git checkout 63b902fe1720a5188ee79d94a88c8de0470f6349
+   git apply <palmhook>\adapters\victory-nvidia\palmhook-adapter.patch
+   cargo build --release
+   ```
+
+   The adapter takes the Palmhook host from this repository at tag `v0.1.0`. To build against a local checkout instead, see [the adapter notes](../../adapters/victory-nvidia/README.md).
+3. Use the built `victory.exe` in a copy of your VIctory-NVIDIA folder, so your usual build stays as it was.
+4. Build the mod menu and copy it into a `mods` folder beside that `victory.exe`:
+
+   ```powershell
+   cd <palmhook>
+   cargo build --release -p palmhook-menu
+   mkdir <VIctory-NVIDIA copy>\mods
+   copy target\release\palmhook_menu.dll <VIctory-NVIDIA copy>\mods\
+   ```
+
+5. Start the game from that copy.
+
+## Settings
+
+Set these in the environment the runtime starts from: open PowerShell, set them, and start the runtime from the same window.
+
+```powershell
+$env:VI_COMPANION_MUTATION = '1'
+$env:VICTORY_SCRIPT_HOOK_LOG = "$env:TEMP\palmhook-hook.json"
+$env:VI_MOD_MENU_LOG = "$env:TEMP\palmhook-menu.jsonl"
+```
+
+| Variable | Meaning |
+| --- | --- |
+| `VI_COMPANION_MUTATION` | `1` lets mods change the game. Without it, mods only read. |
+| `VICTORY_MODS_DIR` | Load mods from this folder instead of `mods` beside `victory.exe`. |
+| `VICTORY_COMPANION` | More mod DLLs, separated by `;`, loaded after the folder's. |
+| `VICTORY_SCRIPT_HOOK` | Unset: run mods when there are any. `0`: never load mods. `observe`: load no mods and only count native calls. `tick`: require at least one mod. |
+| `VICTORY_SCRIPT_HOOK_LOG` | Path of the hook receipt (JSON), rewritten every 2 seconds and at exit. |
+| `VI_MOD_MENU_DIR` | The menu's folder for `teleports.json` and `body-shapes.json`. Default: `palmhook-menu` in the folder the runtime starts in. |
+| `VI_MOD_MENU_LOG` | Path of the menu receipt (JSON lines). |
+| `PALMHOOK_TRACE_NATIVES` | Record every native call to this JSON-lines file. See [Reporting native issues](../reporting-native-issues.md). |
+
+Each host setting can also be given as `PALMHOOK_<NAME>` (`PALMHOOK_MODS_DIR`, `PALMHOOK_SCRIPT_HOOK`, ...), which is read first. An empty value counts as unset.
+
+Unlike ScarlettPort's, this adapter also keeps captured mouse buttons from the game.
+
+## Check that it works
+
+The checks are the same as on ScarlettPort (see [Install on ScarlettPort](scarlettport.md#check-that-it-works)), with one difference: the menu receipt's `host.name` is `VIctory-NVIDIA`.
+
+- The console prints `script hook    Tick on PLAYER_PED_ID ...` at start-up.
+- The hook receipt shows the build `b99f876b…9e93`, mode `Tick`, and growing `ticks`.
+- The menu receipt's `init` line shows 1191 verified wrappers and 0 failed.
+- F4 or RB + X opens the menu.
+
+When you report a result, include the receipts, your GPU, driver and Windows version, and what you saw. A working run is worth reporting too: it is how this runtime moves to "verified in game".
