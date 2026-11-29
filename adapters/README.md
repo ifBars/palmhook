@@ -11,7 +11,7 @@ These patches add the Palmhook mod host to each runtime. They are for:
 | Folder | Runtime | Base commit | In game |
 | --- | --- | --- | --- |
 | [`scarlettport`](scarlettport/README.md) | [ScarlettPort](https://github.com/ZigZagBoi1/ScarlettPort) 0.5.7 | `e47f23f` | Mod menu verified |
-| [`victory-nvidia`](victory-nvidia/README.md) | [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) | `63b902f` | In progress |
+| [`victory-nvidia`](victory-nvidia/README.md) | [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) | `63b902f` | Mod menu verified |
 
 Each patch is plain `git diff` output against its base commit and touches four places: install and shutdown in the runtime's `run.rs`, the overlay at present, the input capture filter, and a small adapter crate. With no `mods` folder and no hook setting, the patched runtime behaves as before.
 

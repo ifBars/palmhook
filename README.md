@@ -7,7 +7,7 @@ Palmhook is an open-source modding kit for the Xbox build of GTA VI (version 1.0
 | Runtime | Status |
 | --- | --- |
 | ScarlettPort 0.5.7 with the Palmhook adapter | The mod menu runs in game. God mode, doors, sweat and wetness were watched working in play. |
-| VIctory-NVIDIA with the Palmhook adapter | The adapter builds, passes its tests and maps the real executable with every native intact. The in-game check is in progress. |
+| VIctory-NVIDIA with the Palmhook adapter | The mod menu runs in game: it opens, draws over the game and navigates, with all 1,191 natives verified. Frame rate was unchanged with the menu loaded. |
 | Other runtimes of the VIctory lineage | Not supported yet. [Porting the adapter](docs/install/other-forks.md) is four small integration points. |
 
 The SDK has 1,191 natives for this build: 278 written by hand and 913 generated. Each one passed a static check against the executable, an emulator run of its wrapper, and a check on the real mapped image. Those checks show that Palmhook calls each native correctly. They do not show what every native does in the game; see [Natives](docs/natives.md).

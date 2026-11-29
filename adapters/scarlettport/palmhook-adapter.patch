@@ -647,13 +647,13 @@ index 0000000..f57bf10
 +    let read = |rva: u32, len: usize| unsafe {
 +        std::slice::from_raw_parts((base + rva as usize) as *const u8, len).to_vec()
 +    };
-+    assert_eq!(
-+        read(sites.tick.rva, sites.tick.prologue.len()),
-+        sites.tick.prologue
++    assert!(
++        sites.tick.matches(&read(sites.tick.rva, sites.tick.prologue_len)),
++        "recorded tick prologue"
 +    );
-+    assert_eq!(
-+        read(sites.timer.rva, sites.timer.prologue.len()),
-+        sites.timer.prologue
++    assert!(
++        sites.timer.matches(&read(sites.timer.rva, sites.timer.prologue_len)),
++        "recorded timer prologue"
 +    );
 +
 +    // SAFETY: as above; nothing executes the image.
@@ -681,9 +681,9 @@ index 0000000..f57bf10
 +        target < base || target >= base + size,
 +        "jump leaves the image for the hook"
 +    );
-+    assert_eq!(
-+        read(sites.timer.rva, sites.timer.prologue.len()),
-+        sites.timer.prologue,
++    let timer_now = read(sites.timer.rva, sites.timer.prologue_len);
++    assert!(
++        sites.timer.matches(&timer_now),
 +        "timer untouched"
 +    );
 +

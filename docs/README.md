@@ -5,7 +5,7 @@ Palmhook is a modding kit for the Xbox build of GTA VI (1.0.2.1) running on PC t
 ## Players
 
 - [Install on ScarlettPort](install/scarlettport.md): the mod menu runs in game here.
-- [Install on VIctory-NVIDIA](install/victory-nvidia.md): adapter built and checked; in-game check in progress.
+- [Install on VIctory-NVIDIA](install/victory-nvidia.md): the mod menu runs in game.
 - [Mod menu](mod-menu.md): controls, settings, and what each item does.
 - [FAQ](faq.md): the menu does not show, black textures, slow games, controls.
 

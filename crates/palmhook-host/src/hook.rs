@@ -194,20 +194,24 @@ pub unsafe fn install(
     if (mode == Mode::Tick) == companions.is_empty() {
         bail!("tick mode needs companions; observe mode takes none");
     }
+    let mut tick_prologue = Vec::new();
     for site in [&sites.tick, &sites.timer] {
-        if site.rva as usize + site.prologue.len() > size {
+        if site.rva as usize + site.prologue_len > size {
             bail!("{} at {:#x} lies outside the image", site.name, site.rva);
         }
         // SAFETY: inside the mapped image, checked above.
         let bytes = unsafe {
-            std::slice::from_raw_parts((base + site.rva as usize) as *const u8, site.prologue.len())
+            std::slice::from_raw_parts((base + site.rva as usize) as *const u8, site.prologue_len)
         };
-        if bytes != site.prologue {
+        if !site.matches(bytes) {
             bail!(
                 "{} at {:#x} does not match the recorded bytes; not hooking",
                 site.name,
                 site.rva
             );
+        }
+        if std::ptr::eq(site, &sites.tick) {
+            tick_prologue = bytes.to_vec();
         }
     }
     let requested = companions.len();
@@ -229,9 +233,10 @@ pub unsafe fn install(
     }
     let companions = started;
     let target = base + sites.tick.rva as usize;
-    // SAFETY: bytes verified above; title code has not run.
+    // SAFETY: bytes verified above (by hash, read from this image); title
+    // code has not run.
     let detour =
-        unsafe { Detour::install(target, sites.tick.prologue, tick_hook as *const () as usize)? };
+        unsafe { Detour::install(target, &tick_prologue, tick_hook as *const () as usize)? };
     // SAFETY: the trampoline runs the relocated prologue with the same ABI.
     let trampoline: Wrapper = unsafe { std::mem::transmute::<usize, Wrapper>(detour.trampoline()) };
     if STATE

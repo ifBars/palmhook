@@ -11,6 +11,17 @@ use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc,
 };
 
+/// The wrappers' opening instructions, assembled by hand (the sites store only
+/// their length and FNV-1a hash): push rsi; push rdi; push rbx; sub rsp, 0x30;
+/// cmp dword [rcx+0x10], 0; mov rsi, rcx.
+const TICK_PROLOGUE: [u8; 14] = [
+    0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE,
+];
+/// push rsi; sub rsp, 0x20; cmp dword [rcx+0x10], 0; mov rsi, rcx.
+const TIMER_PROLOGUE: [u8; 12] = [
+    0x56, 0x48, 0x83, 0xEC, 0x20, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE,
+];
+
 const PED_RVA: u32 = 0x100;
 const TIMER_RVA: u32 = 0x400;
 const SIZE: usize = 0x1000;
@@ -43,9 +54,9 @@ fn a_real_companion_loads_ticks_and_refuses_unverified_wrappers() {
         )
     } as usize;
     let timer = base + 0x900;
-    let mut ped = XBOX_1_0_2_1.tick.prologue.to_vec();
+    let mut ped = TICK_PROLOGUE.to_vec();
     ped.extend([0x48, 0x83, 0xC4, 0x30, 0x5B, 0x5F, 0x5E, 0xC3]);
-    let mut clock = XBOX_1_0_2_1.timer.prologue.to_vec();
+    let mut clock = TIMER_PROLOGUE.to_vec();
     clock.extend([0x48, 0xB8]);
     clock.extend((timer as u64).to_le_bytes());
     clock.extend([0x8B, 0x00, 0x48, 0x8B, 0x4E, 0x08, 0x48, 0x89, 0x01]);

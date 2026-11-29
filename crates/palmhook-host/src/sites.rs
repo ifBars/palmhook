@@ -1,10 +1,13 @@
 //! Per-build sites for the opt-in script hook ([`crate::install`]).
 //!
 //! A site is only used when the executable's BLAKE3 matches and the mapped
-//! bytes equal the recorded prologue, so an unknown or changed build is never
-//! patched. Offsets and bytes were read statically from the executable and
-//! its wrapper disassembly. The Xbox 1.0.2.1 sites run in game under
-//! ScarlettPort with the Palmhook adapter.
+//! bytes at the site hash to the recorded value, so an unknown or changed
+//! build is never patched. Offsets were read statically from the executable
+//! and its wrapper disassembly. No bytes of the game are stored here: a site
+//! records the length of the wrapper's opening instructions and their FNV-1a
+//! hash, and the host reads the bytes from the mapped image at run time. The
+//! Xbox 1.0.2.1 sites run in game under ScarlettPort and VIctory-NVIDIA with
+//! the Palmhook adapter.
 
 /// One build's hook sites.
 #[derive(Debug, Clone, Copy)]
@@ -19,15 +22,33 @@ pub struct ScriptHookSites {
     pub timer: Site,
 }
 
-/// A native wrapper at a fixed RVA with known leading bytes.
+/// A native wrapper at a fixed RVA whose opening instructions are known by
+/// length and hash.
 #[derive(Debug, Clone, Copy)]
 pub struct Site {
     pub name: &'static str,
     pub rva: u32,
-    /// The wrapper's leading bytes. For a hooked site these are exactly the
-    /// whole instructions relocated into the trampoline; they must not
-    /// contain RIP-relative operands or relative branches.
-    pub prologue: &'static [u8],
+    /// Bytes of whole instructions at the wrapper's start. For a hooked site
+    /// these are exactly the instructions relocated into the trampoline; the
+    /// recorded ones contain no RIP-relative operands or relative branches.
+    pub prologue_len: usize,
+    /// FNV-1a 64 of those bytes in the build this site belongs to.
+    pub prologue_fnv1a64: u64,
+}
+
+impl Site {
+    /// Whether `bytes` (read from the mapped image at this site) are the
+    /// recorded opening instructions.
+    pub fn matches(&self, bytes: &[u8]) -> bool {
+        bytes.len() == self.prologue_len && fnv1a64(bytes) == self.prologue_fnv1a64
+    }
+}
+
+/// FNV-1a, 64-bit.
+pub fn fnv1a64(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 /// Grand Theft Auto VI Xbox 1.0.2.1 (`game_scarlett_master.exe`, SHA-256
@@ -38,19 +59,17 @@ pub const XBOX_1_0_2_1: ScriptHookSites = ScriptHookSites {
     tick: Site {
         name: "PLAYER_PED_ID",
         rva: 0x0450_4480,
-        // push rsi; push rdi; push rbx; sub rsp, 0x30;
-        // cmp dword [rcx+0x10], 0; mov rsi, rcx   (then `js` at +14)
-        prologue: &[
-            0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE,
-        ],
+        // Saves rsi, rdi and rbx, reserves stack, tests the context's status
+        // and keeps the context pointer (then a `js` at +14).
+        prologue_len: 14,
+        prologue_fnv1a64: 0x20d3_b19f_29de_0e8d,
     },
     timer: Site {
         name: "GET_GAME_TIMER",
         rva: 0x03E8_5810,
-        // push rsi; sub rsp, 0x20; cmp dword [rcx+0x10], 0; mov rsi, rcx
-        prologue: &[
-            0x56, 0x48, 0x83, 0xEC, 0x20, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE,
-        ],
+        // Saves rsi, reserves stack, tests the status, keeps the context.
+        prologue_len: 12,
+        prologue_fnv1a64: 0x93c9_d3f3_8b93_8343,
     },
 };
 
@@ -70,7 +89,29 @@ mod tests {
     fn sites_are_found_only_for_their_build() {
         assert!(for_build(&XBOX_1_0_2_1.blake3.to_uppercase()).is_some());
         assert!(for_build("00").is_none());
-        // The tick prologue must cover a 14-byte absolute jump.
-        assert!(XBOX_1_0_2_1.tick.prologue.len() >= 14);
+    }
+
+    // The tick prologue must cover a 14-byte absolute jump.
+    const _: () = assert!(XBOX_1_0_2_1.tick.prologue_len >= 14);
+
+    #[test]
+    fn the_recorded_hashes_are_of_whole_instructions_of_these_lengths() {
+        assert_eq!(XBOX_1_0_2_1.tick.prologue_len, 14);
+        assert_eq!(XBOX_1_0_2_1.timer.prologue_len, 12);
+    }
+
+    #[test]
+    fn fnv1a64_matches_the_reference_values() {
+        assert_eq!(fnv1a64(b""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fnv1a64(b"a"), 0xaf63_dc4c_8601_ec8c);
+        let site = Site {
+            name: "x",
+            rva: 0,
+            prologue_len: 1,
+            prologue_fnv1a64: fnv1a64(b"a"),
+        };
+        assert!(site.matches(b"a"));
+        assert!(!site.matches(b"b"));
+        assert!(!site.matches(b"aa"));
     }
 }
