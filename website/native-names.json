@@ -1,0 +1,4 @@
+{
+  "$comment": "Names for natives the scripts only call by hash. Key: the 64-bit hash. Add an entry only with evidence; the explorer shows the source.",
+  "names": {}
+}

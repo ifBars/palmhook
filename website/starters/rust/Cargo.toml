@@ -1,0 +1,15 @@
+[package]
+name = "hello-mod"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+palmhook = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
+font8x8 = "0.3"
+
+[profile.release]
+panic = "abort"
