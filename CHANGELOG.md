@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Runtimes
+
+- The VIctory-NVIDIA adapter targets v2026.11.28.03 (`f4608f0`), which is v2026.11.28.01 plus an optional mouse-and-keyboard mode. Keys a mod captures are also kept from that mode. Setup now recognizes that release's `victory.exe`. v2026.11.29.01 is not supported: it has many reports of crashes and stalls upstream.
+- The VIctory-NVIDIA install guide warns that VIctory-NVIDIA's own `%LOCALAPPDATA%\victory\mods` folder is not Palmhook's.
+
 ## 0.1.1
 
 More natives, typed pointer outputs, names for natives the scripts only call by hash, and a diagnostic for weapon giving in the mod menu. Download the Windows ZIP for your runtime and run `palmhook-setup.exe` as for 0.1.0 ([setup guide](https://github.com/ifBars/palmhook/blob/v0.1.1/installer/README.md)).

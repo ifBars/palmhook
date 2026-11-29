@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 9a656d8..72d2ecd 100644
+index 9a656d8b..72d2ecd0 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -311,6 +311,24 @@ version = "0.2.4"
@@ -70,7 +70,7 @@ index 9a656d8..72d2ecd 100644
  name = "victory-pe"
  version = "0.1.0"
 diff --git a/Cargo.toml b/Cargo.toml
-index 4e21b69..acf0316 100644
+index 4e21b692..acf0316c 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -22,6 +22,10 @@ victory-shader = { path = "crates/victory-shader" }
@@ -85,7 +85,7 @@ index 4e21b69..acf0316 100644
  # External crates
  anyhow = "1.0.104"
 diff --git a/apps/victory/Cargo.toml b/apps/victory/Cargo.toml
-index efaa109..3d4d1f2 100644
+index efaa1091..3d4d1f2e 100644
 --- a/apps/victory/Cargo.toml
 +++ b/apps/victory/Cargo.toml
 @@ -14,6 +14,7 @@ victory-loader.workspace = true
@@ -97,7 +97,7 @@ index efaa109..3d4d1f2 100644
  anyhow.workspace = true
  blake3.workspace = true
 diff --git a/apps/victory/src/run.rs b/apps/victory/src/run.rs
-index b27a695..a4ea5f1 100644
+index b27a6953..a4ea5f1d 100644
 --- a/apps/victory/src/run.rs
 +++ b/apps/victory/src/run.rs
 @@ -329,6 +329,10 @@ pub fn run(
@@ -120,7 +120,7 @@ index b27a695..a4ea5f1 100644
      Ok(())
  }
 diff --git a/crates/victory-gpu/Cargo.toml b/crates/victory-gpu/Cargo.toml
-index 2b4c5b0..31c2013 100644
+index 2b4c5b00..31c20136 100644
 --- a/crates/victory-gpu/Cargo.toml
 +++ b/crates/victory-gpu/Cargo.toml
 @@ -8,6 +8,7 @@ license.workspace = true
@@ -140,7 +140,7 @@ index 2b4c5b0..31c2013 100644
  
  [features]
 diff --git a/crates/victory-gpu/src/host.rs b/crates/victory-gpu/src/host.rs
-index 6671067..16e37b5 100644
+index 66710676..16e37b5a 100644
 --- a/crates/victory-gpu/src/host.rs
 +++ b/crates/victory-gpu/src/host.rs
 @@ -4200,6 +4200,7 @@ mod card_steps;
@@ -179,7 +179,7 @@ index 6671067..16e37b5 100644
                  present_refused: false,
 diff --git a/crates/victory-gpu/src/host/modlayer.rs b/crates/victory-gpu/src/host/modlayer.rs
 new file mode 100644
-index 0000000..f9cbf93
+index 00000000..f9cbf93a
 --- /dev/null
 +++ b/crates/victory-gpu/src/host/modlayer.rs
 @@ -0,0 +1,177 @@
@@ -361,7 +361,7 @@ index 0000000..f9cbf93
 +    }
 +}
 diff --git a/crates/victory-hle/Cargo.toml b/crates/victory-hle/Cargo.toml
-index 8f4eb08..a86bc6f 100644
+index 8f4eb089..a86bc6ff 100644
 --- a/crates/victory-hle/Cargo.toml
 +++ b/crates/victory-hle/Cargo.toml
 @@ -8,6 +8,7 @@ license.workspace = true
@@ -373,10 +373,10 @@ index 8f4eb08..a86bc6f 100644
  victory-loader.workspace = true
  victory-pe.workspace = true
 diff --git a/crates/victory-hle/src/modules/gameinput.rs b/crates/victory-hle/src/modules/gameinput.rs
-index 933e31a..ceb9494 100644
+index f17d7a2b..2cc9f784 100644
 --- a/crates/victory-hle/src/modules/gameinput.rs
 +++ b/crates/victory-hle/src/modules/gameinput.rs
-@@ -1302,6 +1302,9 @@ mod host {
+@@ -1313,6 +1313,9 @@ mod host {
                  return None;
              }
              self.empty_until[slot] = None;
@@ -386,7 +386,7 @@ index 933e31a..ceb9494 100644
              Some(convert(&state.Gamepad))
          }
      }
-@@ -1314,6 +1317,8 @@ mod host {
+@@ -1325,6 +1328,8 @@ mod host {
                  0
              } else {
                  [0x01, 0x02, 0x04, 0x05, 0x06].into_iter().enumerate()
@@ -395,7 +395,7 @@ index 933e31a..ceb9494 100644
                      // SAFETY: virtual-key state query.
                      .fold(0, |bits, (i, vk)| bits | ((unsafe { GetAsyncKeyState(vk) } < 0) as u32) << i)
              };
-@@ -1361,6 +1366,7 @@ mod host {
+@@ -1372,6 +1377,7 @@ mod host {
                      .filter(|vk| !(0x10..=0x12).contains(vk) && !down.contains(vk))
                      // SAFETY: plain queries.
                      .filter(|&vk| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0)
@@ -403,9 +403,23 @@ index 933e31a..ceb9494 100644
                      .collect();
                  down.extend(held);
              }
+diff --git a/crates/victory-hle/src/modules/mnk.rs b/crates/victory-hle/src/modules/mnk.rs
+index 16a0cea4..3e447e58 100644
+--- a/crates/victory-hle/src/modules/mnk.rs
++++ b/crates/victory-hle/src/modules/mnk.rs
+@@ -256,7 +256,8 @@ pub(super) fn sample() -> Option<PadState> {
+         m.update_look(delta, now, elapsed, b.sensitivity);
+         m.last = Some(now);
+     }
+-    let held = |vk: u8| (unsafe { GetAsyncKeyState(vk.into()) }) < 0;
++    // A key or mouse button a mod captured (an open mod menu) is not the title's.
++    let held = |vk: u8| !palmhook_host::capture::key(vk) && (unsafe { GetAsyncKeyState(vk.into()) }) < 0;
+     let axes = b
+         .axes
+         .each_ref()
 diff --git a/crates/victory-mods/Cargo.toml b/crates/victory-mods/Cargo.toml
 new file mode 100644
-index 0000000..ae1db8e
+index 00000000..ae1db8e0
 --- /dev/null
 +++ b/crates/victory-mods/Cargo.toml
 @@ -0,0 +1,19 @@
@@ -430,7 +444,7 @@ index 0000000..ae1db8e
 +workspace = true
 diff --git a/crates/victory-mods/src/lib.rs b/crates/victory-mods/src/lib.rs
 new file mode 100644
-index 0000000..a878d82
+index 00000000..a878d825
 --- /dev/null
 +++ b/crates/victory-mods/src/lib.rs
 @@ -0,0 +1,85 @@
@@ -521,7 +535,7 @@ index 0000000..a878d82
 +}
 diff --git a/crates/victory-mods/tests/real_image.rs b/crates/victory-mods/tests/real_image.rs
 new file mode 100644
-index 0000000..8155790
+index 00000000..8bf3b742
 --- /dev/null
 +++ b/crates/victory-mods/tests/real_image.rs
 @@ -0,0 +1,138 @@

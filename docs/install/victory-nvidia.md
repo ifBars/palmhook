@@ -1,6 +1,6 @@
 # Install on VIctory-NVIDIA
 
-Palmhook has an adapter for VIctory-NVIDIA at commit `63b902f`. The adapter builds and passes its tests, and its real-image test maps the real executable with every one of the 1,430 natives intact. The mod menu runs in game on it: it opens, draws over the game and navigates, and frame rate was unchanged with it loaded. Fewer menu items have been watched in play here than on ScarlettPort, so please report what you see.
+Palmhook has an adapter for VIctory-NVIDIA v2026.11.28.03 (commit `f4608f0`). The adapter builds and passes its tests, and its real-image test maps the real executable with every one of the 1,430 natives intact. The mod menu runs in game on it: it opens, draws over the game and navigates, and frame rate was unchanged with it loaded. Fewer menu items have been watched in play here than on ScarlettPort, so please report what you see.
 
 You need:
 
@@ -8,6 +8,8 @@ You need:
 - Windows 10 or 11, 64-bit.
 
 Palmhook checks the game executable by its hash. Any other game version is refused; the game then starts without mods.
+
+Setup also checks `victory.exe` by its hash. This Palmhook build is for VIctory-NVIDIA [v2026.11.28.03](https://github.com/trustno1-coder/VIctory-NVIDIA/releases/tag/v2026.11.28.03); keep that release's `victory.exe` for playing with mods. VIctory-NVIDIA often publishes several releases a day, and each one needs its own Palmhook build. Palmhook does not support v2026.11.29.01: its issue tracker has many reports of crashes, slowdowns and stalls with that release, and a test build of Palmhook on it stalled the PC during world load in both of two runs on an RTX 3060 Ti 8 GB.
 
 Using a different runtime? [Open a request for your runtime](request-a-runtime.md).
 
@@ -27,7 +29,7 @@ Running setup again updates or repairs the installation. To remove it, run `palm
    ```powershell
    git clone https://github.com/trustno1-coder/VIctory-NVIDIA.git
    cd VIctory-NVIDIA
-   git checkout 63b902fe1720a5188ee79d94a88c8de0470f6349
+   git checkout f4608f0c5d139e0da4f9a47ecfd4be833d264a39
    git apply <palmhook>\adapters\victory-nvidia\palmhook-adapter.patch
    cargo build --release
    ```
@@ -68,7 +70,11 @@ $env:VI_MOD_MENU_LOG = "$env:TEMP\palmhook-menu.jsonl"
 
 Each host setting can also be given as `PALMHOOK_<NAME>` (`PALMHOOK_MODS_DIR`, `PALMHOOK_SCRIPT_HOOK`, ...), which is read first. An empty value counts as unset.
 
-Unlike ScarlettPort's, this adapter also keeps captured mouse buttons from the game.
+Unlike ScarlettPort's, this adapter also keeps captured mouse buttons from the game, including keys that VIctory-NVIDIA's mouse-and-keyboard mode turns into pad input.
+
+## VIctory-NVIDIA's own mods folder
+
+Since v2026.11.29.01, VIctory-NVIDIA itself loads every DLL in `%LOCALAPPDATA%\victory\mods`. That folder is not Palmhook's `mods` folder beside `victory.exe`. Do not put `palmhook_menu.dll`, `palmhook_lua.dll` or other Palmhook mods there: VIctory-NVIDIA would load them without Palmhook's host, so they would not run. In that release, any DLL in that folder also makes VIctory-NVIDIA skip its DLSS Frame Generation support check, as if MFG Unlocker were loaded.
 
 ## Check that it works
 
