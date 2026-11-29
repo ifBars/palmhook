@@ -4,6 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import type { Explorer, NativeIdentifiers } from "./natives-data";
 
 const dist = join(import.meta.dir, "dist");
 const built = existsSync(join(dist, "index.html"));
@@ -66,6 +67,39 @@ describe.skipIf(!built)("published site", () => {
     expect(result.exitCode).toBe(0);
     const manifest = JSON.parse(result.stdout.toString());
     expect(manifest).toMatchObject({ schema: 1, id: "hello", language: "lua", kind: "script", entry: "mod.lua" });
+  });
+
+  test("the native explorer ships all public identifiers and keeps local evidence private", () => {
+    const identifiers: NativeIdentifiers = JSON.parse(readFileSync(join(import.meta.dir, "native-identifiers.json"), "utf8"));
+    const { names } = JSON.parse(readFileSync(join(import.meta.dir, "native-names.json"), "utf8"));
+    const data: Explorer = JSON.parse(readFileSync(join(dist, "natives.json"), "utf8"));
+    const byHash = new Map(data.rows.map((row) => [row.h, row]));
+    expect(data.sources).toMatchObject({ index: 0, emulated: 0 });
+    expect(byHash.size).toBe(data.rows.length);
+    expect(data.rows.filter((row) => row.s).length).toBe(data.sources.sdk);
+    expect(data.rows.length).toBeGreaterThan(data.sources.sdk);
+    for (const [hash, identity] of Object.entries(identifiers)) {
+      expect(hash).toMatch(/^0x[0-9A-F]{16}$/);
+      if (identity !== null) {
+        expect(identity).toHaveLength(2);
+        for (const value of identity) expect(value).toMatch(IDENT);
+      }
+      const row = byHash.get(hash);
+      expect(row).toBeDefined();
+      if (!row?.s) {
+        const alias = names[hash];
+        expect(row).toEqual(identity
+          ? { h: hash, ns: identity[0], n: identity[1] }
+          : { h: hash, ns: "UNNAMED", n: `_${hash}`, un: 1, ...(alias ? { dn: alias.name, dns: alias.source } : {}) });
+      }
+    }
+    for (const row of data.rows) {
+      expect(row.u).toBeUndefined();
+      expect(row.f).toBeUndefined();
+      expect(row.dc).toBeUndefined();
+      expect(row.s?.e).toBeUndefined();
+      if (!row.s) expect(Object.hasOwn(identifiers, row.h)).toBe(true);
+    }
   });
 
   test("game data is names and hashes only", () => {

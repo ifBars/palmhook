@@ -22,9 +22,15 @@ The Rust examples in `examples/` are compiled by the SDK's `tests/website_exampl
 
 ## Native data and publishing
 
-GitHub Pages deploys the site from `main` through the [website workflow](../.github/workflows/pages.yml). The workflow builds without local evidence, runs the publish checks, and deploys `website/dist`.
+GitHub Pages deploys the site from `main` through the [website workflow](../.github/workflows/pages.yml). The explorer combines the SDK catalog with `native-identifiers.json`. This file contains hashes and, where known, names and namespaces. A `null` value marks a hash with no recorded name.
 
-By default the explorer is built from the SDK catalog only. Two optional inputs add rows and evidence: `VI_NATIVE_INDEX` (an index of every wrapper the scripts call, from `tools/build_native_index.py`) and `VI_EMULATION_DIR` (emulator receipts). Both are derived from the game, so a build that used them is for your own use only. Never publish it.
+To refresh the identifiers from a local Xbox 1.0.2.1 native index, run this from the repository root and review the diff:
+
+```powershell
+python -I tools/export_native_identifiers.py <local-index.json> website/native-identifiers.json
+```
+
+For a local build with wrapper addresses, cell counts, script usage and emulation evidence, set `VI_NATIVE_INDEX` to your private index from `tools/build_native_index.py` and `VI_EMULATION_DIR` to your receipt directory. Keep those inputs and the resulting build private. The Pages workflow clears both variables and runs the publish checks before deployment.
 
 `publish-check.test.ts` guards `dist/`: only the site's own file types, no images or game media, no paths from the build machine, fonts with their licences, and game data that is names and hashes only. CI runs it after every build. See [docs/legal.md](../docs/legal.md).
 

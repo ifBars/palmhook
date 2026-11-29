@@ -178,7 +178,7 @@ function levels(row: Row) {
   const pass = (label: string, note = "") => `<li class="is-pass"><span aria-hidden="true">✓</span>${label}${note ? `<small>${note}</small>` : ""}</li>`;
   const open = (label: string, note = "") => `<li class="is-open"><span aria-hidden="true">○</span>${label}${note ? `<small>${note}</small>` : ""}</li>`;
   const out: string[] = [];
-  out.push(row.r ? pass("Wrapper check", `RVA ${row.r}: status test and embedded hash`) : open("Wrapper check", "not in the local index"));
+  out.push(row.r ? pass("Wrapper check", `RVA ${row.r}: status test and embedded hash`) : open("Wrapper check", "wrapper evidence unavailable"));
   if (!row.s) {
     out.push(open("SDK signature", "add it to the catalog with a reviewed signature"));
     return out.join("");
@@ -268,7 +268,7 @@ function show(hash: string | null, scroll = false, record: HistoryMode = "push")
     <h2 class="nx-name">${row.dn ?? (row.un ? "Unnamed native" : row.n)}</h2>
     ${nameNote(row)}
     <p class="nx-ids"><button type="button" class="nx-copy" data-copy="${row.h}" title="Copy hash"><code>${row.h}</code></button>${row.r ? `<span>RVA <code>${row.r}</code></span>` : ""}<a href="#${row.h}" class="nx-link" data-copy-link>Copy link</a></p>
-    <pre class="code nx-decl"><code>${highlight(declaration(row), "rust")}</code></pre>
+    ${row.s || row.a !== undefined ? `<pre class="code nx-decl"><code>${highlight(declaration(row), "rust")}</code></pre>` : ""}
     <section class="nx-section"><h3>Verification</h3><ul class="nx-levels">${levels(row)}</ul></section>
     ${layoutTable(row)}${examplesBlock(row)}${usage(row)}`;
   if (record !== "none" && location.hash !== `#${row.h}`) {
@@ -302,7 +302,8 @@ for (const ns of [...new Set(data.rows.map((row) => row.ns))].sort()) {
 const params = new URL(location.href).searchParams;
 query.value = params.get("q") ?? "";
 namespaceSelect.value = params.get("ns") ?? "";
-sortSelect.value = params.get("sort") || "namespace";
+sortSelect.value = params.get("sort") ?? "namespace";
+if (sortSelect.selectedIndex === -1) sortSelect.value = "namespace";
 for (const f of (params.get("f") ?? "").split(",").filter((f) => tests[f])) filters.add(f);
 for (const chip of chips) {
   chip.setAttribute("aria-pressed", String(filters.has(chip.dataset.filter!)));

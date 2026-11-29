@@ -5,7 +5,7 @@ import { luaFunctions, parameters, rustMethods } from "./api";
 import { DOC_PAGES, loadDocs, renderDoc } from "./docs";
 import { highlight, nativeLinker } from "./highlight";
 import { footer, header, page, themeScript } from "./layout";
-import { buildExplorer, sdkCatalog } from "./natives-data";
+import { buildExplorer, sdkCatalog, type NativeIdentifiers } from "./natives-data";
 import { loadGameData } from "./game-data";
 import { starters, writeInspectorMenu, writeStarterBundles } from "./starters";
 
@@ -15,15 +15,14 @@ const dist = join(root, "dist");
 const repo = join(root, "..");
 const sdkDir = join(repo, "crates", "palmhook");
 
-// Native data. By default the explorer is built from the SDK catalog only.
-// A local index of every wrapper the scripts call (`VI_NATIVE_INDEX`) and an
-// emulation receipt folder (`VI_EMULATION_DIR`) add rows and evidence; both
-// are derived from the game, so never publish a build that used them.
+// Public builds combine native identifiers and the SDK catalog. Local builds
+// can add private wrapper and emulation evidence.
 const indexPath = Bun.env.VI_NATIVE_INDEX || null;
 const emulationDir = Bun.env.VI_EMULATION_DIR || null;
 if (indexPath || emulationDir) console.warn("Using local evidence: this build is for your own use, not for publishing.");
 const sdk = sdkCatalog(sdkDir);
-const explorer = buildExplorer(sdk, indexPath && existsSync(indexPath) ? indexPath : null, emulationDir, join(root, "native-names.json"));
+const identifiers: NativeIdentifiers = await Bun.file(join(root, "native-identifiers.json")).json();
+const explorer = buildExplorer(sdk, identifiers, indexPath, emulationDir, join(root, "native-names.json"));
 const sdkRows = explorer.rows.filter((row) => row.s);
 const byOperation = Object.fromEntries(sdkRows.map((row) => [row.s!.op, row.h]));
 const pick = (spelling: Record<string, string>) =>
@@ -136,7 +135,7 @@ const nativesPage = page({
   body: `
   <div class="nx">
     <div class="nx-bar">
-      <div class="nx-title"><h1>Native explorer</h1><p>${fmt(explorer.rows.length)} natives${explorer.sources.index ? "" : ", SDK only (local index not found)"}</p></div>
+      <div class="nx-title"><h1>Native explorer</h1><p>${fmt(explorer.rows.length)} natives · ${fmt(sdkRows.length)} in the SDK</p></div>
       <div class="nx-search">
         <label for="nx-query" class="sr-only">Search natives</label>
         <input type="search" id="nx-query" placeholder="Search names, hashes or RVAs   /" autocomplete="off" spellcheck="false">
@@ -148,7 +147,7 @@ const nativesPage = page({
       <label for="nx-namespace" class="sr-only">Namespace</label>
       <select id="nx-namespace"><option value="">All namespaces</option></select>
       <label for="nx-sort" class="sr-only">Sort</label>
-      <select id="nx-sort"><option value="namespace">By namespace</option><option value="name">By name</option><option value="uses">Most called</option></select>
+      <select id="nx-sort"><option value="namespace">By namespace</option><option value="name">By name</option>${explorer.sources.index ? '<option value="uses">Most called</option>' : ""}</select>
       <div class="nx-chips" role="group" aria-label="Filters">${chips}</div>
       <span id="nx-count" class="nx-count" aria-live="polite"></span>
     </div>

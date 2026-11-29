@@ -1,11 +1,11 @@
-// Builds the native explorer's data from three sources:
+// Builds the native explorer's data from four sources:
 //  1. the SDK catalog (`native_demo --catalog-json`): typed signatures,
 //     write flags and ScarlettPort cell layouts;
-//  2. optionally, the local static index of every native wrapper found in
+//  2. the public native names, namespaces and hashes;
+//  3. optionally, the local static index of every native wrapper found in
 //     the Xbox 1.0.2.1 scripts (hash, wrapper RVA, cell counts, call sites);
-//  3. optionally, the newest wrapper-emulation receipt.
-// The index and receipt are private local evidence; without them the
-// explorer still lists the SDK's natives.
+//  4. optionally, the newest wrapper-emulation receipt.
+// The local index and receipt are private evidence.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -22,6 +22,7 @@ export type SdkNative = {
 };
 type IndexEntry = { cls: string; hash: string; rva: string; ret: number; cells: number; uses: number; files: number };
 type Emulated = { native: string; status: string; arg_reads: string[]; result_writes: string[]; notes?: string[] };
+export type NativeIdentifiers = Record<string, [namespace: string, name: string] | null>;
 
 /** One explorer row. Short keys keep the shipped file small. */
 export type Row = {
@@ -117,6 +118,7 @@ function inferNamespaces(rows: Map<string, Row>) {
 
 export function buildExplorer(
   sdk: SdkNative[],
+  identifiers: NativeIdentifiers,
   indexPath: string | null,
   emulationDir: string | null,
   namesPath: string | null = null,
@@ -167,6 +169,12 @@ export function buildExplorer(
       row.o ??= native.scarlett.resultCells;
     }
     rows.set(native.hash, row);
+  }
+  for (const [hash, identity] of Object.entries(identifiers)) {
+    if (rows.has(hash)) continue;
+    rows.set(hash, identity
+      ? { h: hash, n: identity[1], ns: identity[0] }
+      : { h: hash, n: `_${hash}`, ns: "UNNAMED", un: 1 });
   }
   if (namesPath && existsSync(namesPath)) {
     const file = JSON.parse(readFileSync(namesPath, "utf8")) as { names: Record<string, { name: string; source: string }> };

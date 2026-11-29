@@ -72,7 +72,7 @@ jobs:
       - name: Install
         working-directory: website
         run: bun install --frozen-lockfile
-      # Built from the SDK catalog only: no local evidence on CI.
+      # Uses the public native identifiers and SDK catalog.
       - name: Build
         working-directory: website
         run: bun run build
