@@ -1,6 +1,6 @@
 # palmhook
 
-The Palmhook SDK: typed native calls for GTA VI Xbox 1.0.2.1 mods.
+The Palmhook SDK provides typed native calls for mods on VIctory and compatible runtimes.
 
 - `NativeContext`: typed helpers for the hand-written natives, and `invoke` / `invoke_native` for every catalogued one, with argument checks.
 - `NATIVES`, `Native`, `xbox_1_0_2_1`: the catalog and the hash table.

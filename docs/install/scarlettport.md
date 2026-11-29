@@ -4,10 +4,12 @@ Palmhook runs on ScarlettPort 0.5.7 with the Palmhook adapter. The mod menu runs
 
 You need:
 
-- a legally owned copy of GTA VI for Xbox, version 1.0.2.1, already working under ScarlettPort 0.5.7;
+- a working ScarlettPort 0.5.7 installation with your own copy of the game;
 - Windows 10 or 11, 64-bit.
 
 Palmhook checks the game executable by its hash. Any other game version is refused; the game then starts without mods.
+
+Using a different runtime? [Open a request for your runtime](request-a-runtime.md).
 
 ## Install with palmhook-setup
 
@@ -34,7 +36,7 @@ Use these steps to build the Palmhook-enabled runtime from source.
    ```
 
    The adapter takes the Palmhook host from this repository at tag `v0.1.0`. To build against a local checkout instead, see [the adapter notes](../../adapters/scarlettport/README.md).
-3. Point the ScarlettPort launcher at your build: Settings, Runtime, Local build, then browse to the built `scarlett.exe` (in `engine	argetelease`; keep its `D3D12` folder beside it, as ScarlettPort's own README says) and pick a cache folder. Your release build stays as it was.
+3. Point the ScarlettPort launcher at your build: Settings, Runtime, Local build, then browse to the built `scarlett.exe` (in `engine\target\release`; keep its `D3D12` folder beside it, as ScarlettPort's own README says) and pick a cache folder. Your release build stays as it was.
 4. Build the mod menu and copy it into a `mods` folder beside the built `scarlett.exe`:
 
    ```powershell
@@ -77,7 +79,7 @@ Each `SCARLETT_` setting of the host (`MODS_DIR`, `COMPANION`, `SCRIPT_HOOK`, `S
 **The console.** At start-up ScarlettPort prints a line like:
 
 ```text
-script hook    Tick on PLAYER_PED_ID at +0x4504480 (GTA VI Xbox 1.0.2.1)
+script hook    Tick on PLAYER_PED_ID at +0x4504480
 ```
 
 A mod that did not start prints `companion      not started: <reason>`. The other mods still run.

@@ -4,10 +4,12 @@ Palmhook has an adapter for VIctory-NVIDIA at commit `63b902f`. The adapter buil
 
 You need:
 
-- a legally owned copy of GTA VI for Xbox, version 1.0.2.1, already working under VIctory-NVIDIA;
+- a working VIctory-NVIDIA installation with your own copy of the game;
 - Windows 10 or 11, 64-bit.
 
 Palmhook checks the game executable by its hash. Any other game version is refused; the game then starts without mods.
+
+Using a different runtime? [Open a request for your runtime](request-a-runtime.md).
 
 ## Install with palmhook-setup
 

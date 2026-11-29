@@ -1,6 +1,6 @@
 [package]
 name = "palmhook"
-description = "Typed native calls for offline, single-player GTA VI mods (Xbox 1.0.2.1 under PC runtimes)"
+description = "Typed native calls for offline single-player mods on VIctory and compatible runtimes"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

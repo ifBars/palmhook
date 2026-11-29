@@ -86,6 +86,6 @@ struct ViHostV3 {            // 144 bytes; the first 104 are ViHostV2's
 - `tick` runs on a title script thread, at most once per change of the title's game timer: once per game frame, and not at all while the game is paused. Keep it bounded. Do network and file I/O on your own threads.
 - `call_wrapper` calls the native wrapper at an image RVA. It supplies a context whose fields are the argument pointer (`+0x00`), the result pointer (`+0x08`) and a zero status (`+0x10`). Pass at least 16 argument cells and 4 result cells, 8 bytes each.
 - `call_wrapper` returns 0 on success. It returns -1 when the RVA does not start like a native wrapper, -2 outside `tick` or off the ticking thread, and -3 for a null buffer.
-- The engine checks only that an address looks like a wrapper. The companion must verify that each wrapper it uses carries the expected hash, as `palmhook::scarlett::wrapper_matches` does, and must encode arguments in the layout that build uses. `palmhook::scarlett` holds the Xbox 1.0.2.1 profile.
+- The engine checks only that an address looks like a wrapper. The companion must verify that each wrapper it uses carries the expected hash, as `palmhook::scarlett::wrapper_matches` does, and must encode arguments in the layout that build uses. `palmhook::scarlett` holds the supported title profile.
 - Panics must not cross the boundary. Build Rust companions with `panic = "abort"` or catch unwinds in every export.
 - A companion is trusted in-process code. The ABI provides compatibility checks, not a sandbox.

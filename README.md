@@ -1,6 +1,6 @@
 # Palmhook
 
-Palmhook is an open-source modding kit for the Xbox build of GTA VI (version 1.0.2.1) when it runs on a PC through a community translation layer such as ScarlettPort or VIctory-NVIDIA. It gives mods typed access to the game's natives, an overlay to draw on, and keyboard and controller input. It includes a trainer-style mod menu, a template for your own mods, and the tools that check every native against the game executable. It is for offline single-player play only.
+Palmhook is an open-source modding kit for VIctory and compatible runtimes such as ScarlettPort and VIctory-NVIDIA. It includes an in-game mod menu, a Lua scripting host, a Rust SDK, and starter mods. Mods can call typed game natives, draw overlays, and handle keyboard and controller input. Palmhook is for offline single-player play.
 
 ## What works today
 
@@ -10,7 +10,7 @@ Palmhook is an open-source modding kit for the Xbox build of GTA VI (version 1.0
 | VIctory-NVIDIA with the Palmhook adapter | The mod menu opens, draws over Story and accepts navigation input. The adapter verified all 1,191 wrappers on the mapped game image. |
 | Independent runtimes and other forks | Runtime maintainers can add the shared host or implement the companion ABI. [Integration guide](docs/install/other-forks.md) |
 
-The SDK has 1,191 natives for this build: 278 written by hand and 913 generated. Each one passed a static check against the executable, an emulator run of its wrapper, and a check on the real mapped image. Those checks show that Palmhook calls each native correctly. They do not show what every native does in the game; see [Natives](docs/natives.md).
+Palmhook verified 1,191 native wrappers through static analysis, emulation, and checks on the mapped game image. The SDK includes 278 hand-written layouts and 913 generated layouts. See the [native reference](docs/natives.md) for compatibility details and the scope of those checks.
 
 The Windows Lua companion passed its 21-check self-test in Story on both runtimes. The script read live player data, handled errors and drew its result alongside the mod menu. See the [Lua guide](docs/lua.md).
 
@@ -27,10 +27,12 @@ The Windows installer matches the runtime executable by SHA-256. It installs the
 .\palmhook-setup.exe --from . "C:\Games\ScarlettPort"
 ```
 
-Use your own runtime path. If setup cannot match your executable, use the [runtime request guide](docs/install/request-a-runtime.md). For manual builds and runtime-specific launch options, see the install guides.
+Use your own runtime path. For manual builds and launch options, see the install guides.
 
 - [ScarlettPort](docs/install/scarlettport.md)
 - [VIctory-NVIDIA](docs/install/victory-nvidia.md)
+
+Not using VIctory? [Open a request for your runtime](docs/install/request-a-runtime.md).
 
 Mods change the game only when the launch sets `VI_COMPANION_MUTATION=1`. Without it they can read but not change anything.
 

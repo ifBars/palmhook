@@ -1,6 +1,6 @@
 # Reference data
 
-GTA VI's natives take hashes: a weapon, a weather type, a character or a loadout is passed as the joaat hash of its name. The SDK ships the names it has found, so a mod can write `hashes::weather::THUNDERSTORM` instead of a bare number. Browse and search them on the site's Game data page, which shows each entry's hash, the Rust code that gives, spawns or sets it, and how loadouts and weapons relate. The [hash reference](hash-reference.md) lists them all on one page.
+Natives often take hashes. For example, a weapon, weather type, character or loadout is passed as the joaat hash of its name. The SDK ships the names it has found, so a mod can write `hashes::weather::THUNDERSTORM` instead of a bare number. Browse and search them on the site's Game data page, which shows each entry's hash, the Rust code that gives, spawns or sets it, and how loadouts and weapons relate. The [hash reference](hash-reference.md) lists them all on one page.
 
 | Module | What it holds | Named | Use it with |
 | --- | --- | --- | --- |

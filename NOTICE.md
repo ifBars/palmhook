@@ -4,7 +4,7 @@ Palmhook is licensed GPL-3.0-or-later (see [LICENSE](LICENSE)). It builds on the
 
 ## Runtimes
 
-Palmhook does not run the game by itself. It plugs into PC translation layers for the Xbox build, and its host code was first written inside them.
+Palmhook integrates with VIctory and compatible runtimes. Its host code began in the runtime integrations below.
 
 - **ScarlettPort** by ZigZagBoi1, https://github.com/ZigZagBoi1/ScarlettPort (GPL-3.0-or-later). `crates/palmhook-host` and `crates/palmhook-overlay-d3d12` were ported from ScarlettPort's `scarlett-mods`, `scarlett-modio` and `scarlett-gpu` mod layer, which were developed against ScarlettPort. `adapters/scarlettport` modifies ScarlettPort.
 - **The VIctory lineage**, whose engine code the adapters live in and derive from:

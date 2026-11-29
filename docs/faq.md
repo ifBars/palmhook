@@ -6,7 +6,7 @@ Work through these in order. The receipts are described in the install guide for
 
 1. **Is the DLL in the right folder?** Mods load from `mods` beside the runtime's executable (`scarlett.exe` or `victory.exe`) that you actually start, or from `SCARLETT_MODS_DIR` / `VICTORY_MODS_DIR` / `PALMHOOK_MODS_DIR` if set. A DLL renamed to `.off` is skipped.
 2. **Is the hook on?** The console should print `script hook    Tick on PLAYER_PED_ID ...`. If it does not, check that `SCARLETT_SCRIPT_HOOK` (or `VICTORY_` / `PALMHOOK_SCRIPT_HOOK`) is not `0` or `observe`, and that you are running a build with the Palmhook adapter.
-3. **Is it the right game build?** Palmhook supports only Xbox 1.0.2.1. The hook receipt's `build` must be `b99f876b…9e93`. Another build stops the launch with "has no script hook sites" when mods are present, or the mod logs "unsupported build; declining".
+3. **Does the game executable match the supported profile?** The hook receipt's `build` must be `b99f876b…9e93`. Another build stops the launch with "has no script hook sites" when mods are present, or the mod logs "unsupported build; declining".
 4. **Did the menu start?** Look for `palmhook-menu:` lines in the console. "fonts not loaded" means Bahnschrift or Segoe UI is missing from the Windows fonts folder; set `VI_MOD_MENU_FONTS` to a folder with `bahnschrift.ttf`, `segoeui.ttf` and `seguisb.ttf`.
 5. **Did you press the right key?** F4, F5 or F8 on the keyboard; RB + X (or RB + D-pad right) on an Xbox controller; R1 + Square on a PlayStation controller. The menu also waits for the first presented frame.
 
@@ -47,6 +47,10 @@ On a runtime that keeps captured inputs from the game (both supported adapters d
 ## Can I play online, or use Palmhook in multiplayer?
 
 No. Palmhook is for offline single-player play only. It has no online features. Keep the game offline, as the runtimes already do. Mods that interfere with anyone else's play are not welcome here.
+
+## Can I use another runtime?
+
+Not using VIctory? [Open a request for your runtime](install/request-a-runtime.md). Runtime maintainers can follow the [integration guide](install/other-forks.md).
 
 ## Where do I get the game or the runtime?
 

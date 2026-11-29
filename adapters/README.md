@@ -21,7 +21,7 @@ The [Runtime builds workflow](../.github/workflows/runtime-builds.yml) runs both
 
 ## Test the mapped title image
 
-Build the test companion in the Palmhook checkout with `cargo build --locked --release -p palmhook-lua-mod`. This produces `target/release/palmhook_lua.dll`. Set the variables below to absolute paths to your Xbox 1.0.2.1 executable and that DLL, then run the command from the patched runtime workspace. You can also choose a scratch directory for the prepared image. The test skips if the executable or companion variable is unset.
+Build the test companion in the Palmhook checkout with `cargo build --locked --release -p palmhook-lua-mod`. This produces `target/release/palmhook_lua.dll`. Set the variables below to absolute paths to your supported game executable and that DLL, then run the command from the patched runtime workspace. You can also choose a scratch directory for the prepared image. The test skips if the executable or companion variable is unset.
 
 | Runtime workspace | Title executable | Companion | Scratch directory | Command |
 | --- | --- | --- | --- | --- |

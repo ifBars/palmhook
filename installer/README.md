@@ -14,7 +14,7 @@ Start with `Play with Palmhook.cmd` or follow the instructions printed by setup.
 
 Run setup again to update or repair. If it has to replace a file it did not install, or a file you edited, it keeps a backup. Uninstall removes unchanged files recorded in `palmhook-install.json` and preserves your own mods and edited files.
 
-If your exact runtime build is missing, setup prints a support request link. You can also generate a link without downloading a release. See [Request a runtime](../docs/install/request-a-runtime.md).
+Not using VIctory? [Open a request for your runtime](../docs/install/request-a-runtime.md). If your exact runtime build is missing, setup prints a support request link. Run setup with `--request` to generate the link offline.
 
 ## Install from a release folder
 
@@ -55,4 +55,4 @@ For an independent runtime that already implements the companion ABI, follow the
 | `status`, `notes` | Runtime validation status and launch instructions shown in setup |
 | `mods[]` | DLL assets to install. Each lists `name`, `version`, `asset`, `asset_sha256` and `install_as`. The destination is `mods/<filename>.dll` |
 
-Setup checks the runtime executable. At startup the Palmhook host separately checks the game executable's BLAKE3 against the supported Xbox build.
+Setup checks the runtime executable. At startup the Palmhook host separately checks the game executable's BLAKE3 against its supported title profile.

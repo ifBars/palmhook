@@ -1,8 +1,8 @@
 # Natives
 
-A native is a function the game's scripts call into the engine. Each one has a 64-bit hash. In the Xbox 1.0.2.1 executable every native has a small wrapper: it checks a status word, reads its arguments from 8-byte cells, calls into the engine and writes its result cells. Palmhook calls those wrappers for you.
+A native is a function the game's scripts call into the engine. Each one has a 64-bit hash. The supported executable uses small wrappers that check a status word, read arguments from 8-byte cells, call into the engine and write results. Palmhook calls those wrappers for you.
 
-The SDK catalog has 1,192 entries. On Xbox 1.0.2.1, 1,191 have verified wrapper layouts, including 278 written by hand and 913 generated. `GET_SCREEN_COORD_FROM_WORLD_COORD` has a catalog signature and works in the demo backend. It has no callable wrapper in this Xbox profile. The three checks below cover the 1,191 profiled wrappers.
+The SDK catalog has 1,192 entries. In the supported title profile, 1,191 have verified wrapper layouts, including 278 written by hand and 913 generated. `GET_SCREEN_COORD_FROM_WORLD_COORD` has a catalog signature and works in the demo backend. It has no callable wrapper in the supported profile. The three checks below cover the 1,191 profiled wrappers.
 
 ## Names
 

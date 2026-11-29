@@ -114,7 +114,7 @@ export function renderDoc(doc: Doc, docs: Doc[], linker: Linker) {
     : "<div></div>";
   return page({
     title: `${doc.title} · Palmhook docs`,
-    description: `${doc.title}: Palmhook documentation for offline GTA VI modding.`,
+    description: `${doc.title}: Palmhook documentation for VIctory and compatible runtimes.`,
     root: "../",
     active: "docs",
     body: `<div class="wrap docs-layout">${sidebar}<article class="doc">${article}${pager}</article>${toc}</div>`,

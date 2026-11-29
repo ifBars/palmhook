@@ -1,6 +1,8 @@
 # Add Palmhook to a runtime
 
-Palmhook works through a Windows x64 companion ABI. A runtime built from scratch can use the same menu and Lua DLLs as ScarlettPort and VIctory-NVIDIA. The current companions target the Xbox 1.0.2.1 game executable. Players looking for a build can [request a runtime](request-a-runtime.md).
+Palmhook works through a Windows x64 companion ABI. A runtime built from scratch can use the same menu and Lua DLLs as ScarlettPort and VIctory-NVIDIA. The current companions verify the title executable against a supported profile before enabling native calls.
+
+Not using VIctory? [Open a request for your runtime](request-a-runtime.md).
 
 ## Choose an integration path
 

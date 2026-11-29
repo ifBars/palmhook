@@ -130,7 +130,7 @@ const chips = [
 ].map(([id, label]) => `<button type="button" class="nx-chip" data-filter="${id}" aria-pressed="false">${label}</button>`).join("");
 const nativesPage = page({
   title: "Native explorer · Palmhook",
-  description: `Browse ${explorer.rows.length} GTA VI natives: hashes, wrapper addresses, cell layouts and verification status.`,
+  description: `Browse ${explorer.rows.length} natives in Palmhook, with hashes, wrapper addresses, cell layouts and verification status.`,
   root: "",
   active: "natives",
   body: `
@@ -162,7 +162,7 @@ const nativesPage = page({
 
 const gameDataPage = page({
   title: "Game data · Palmhook",
-  description: `Browse GTA VI's weapons, loadouts, story characters, weather and more by name and hash, with the SDK code to give, spawn or set each.`,
+  description: `Browse weapons, loadouts, story characters and weather by name and hash, with examples for the Palmhook SDK.`,
   root: "",
   active: "gamedata",
   body: `

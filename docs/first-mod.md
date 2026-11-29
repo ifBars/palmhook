@@ -40,7 +40,7 @@ panic = "abort"                  # never unwind into the runtime
 
 A mod is a type that implements `palmhook::companion::Mod`. `export_mod!` turns it into a DLL the runtime can load. The helper behind it:
 
-- declines to start on any game build other than Xbox 1.0.2.1;
+- checks that the game executable matches the supported profile;
 - checks each native's wrapper in the running game and allows only the ones that pass;
 - refuses changes unless the launch sets `VI_COMPANION_MUTATION=1`;
 - calls `tick` once per game frame on the game's script thread, and catches panics.
@@ -163,7 +163,7 @@ If the panel does not appear:
 | What you see | Cause |
 | --- | --- |
 | No `hello-mod:` lines at all | The DLL is not in the `mods` folder the runtime reads, or the hook is off (`SCRIPT_HOOK=0`). |
-| `unsupported game build ... declining` | Your game executable is not Xbox 1.0.2.1. |
+| `unsupported game build ... declining` | The game executable hash differs from the supported profile. Check the [build identity](install/other-forks.md#how-the-game-build-is-identified). |
 | `Player not readable: ... Unavailable` | That native did not verify in this process. Check the `wrappers verified` line. |
 | Log lines but no panel | The runtime does not draw overlays (`capabilities` without bit 0 in the `hosted by` line). |
 | `Healing needs VI_COMPANION_MUTATION=1` | Set it before starting the runtime. |

@@ -6,7 +6,7 @@ The first public release.
 
 ### SDK (`palmhook`)
 
-- Typed native calls for GTA VI Xbox 1.0.2.1: 1,191 natives with layouts for this build, 278 written by hand and 913 generated from named natives the scripts call. Each passed the static check, the emulator run and the real-image check.
+- Typed native calls for supported runtimes, with 1,191 wrapper layouts, 278 written by hand and 913 generated from named natives the scripts call. Each passed the static check, the emulator run and the real-image check.
 - `invoke` and `invoke_native` for any catalogued native, with argument checks before anything reaches the game.
 - Mutation off by default: state-changing natives are refused unless `VI_COMPANION_MUTATION=1`.
 - `palmhook::companion`: `export_mod!`, the `Mod` trait, overlay pictures, input capture and keyboard helpers, so a mod needs no unsafe ABI code.

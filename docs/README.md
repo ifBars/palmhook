@@ -1,15 +1,16 @@
 # Documentation
 
-Palmhook is a modding kit for the Xbox build of GTA VI (1.0.2.1) running on PC through ScarlettPort, VIctory-NVIDIA and related runtimes. It is for offline single-player play.
+Palmhook is a modding kit for VIctory and compatible runtimes. It provides Lua scripting, a Rust SDK, and an in-game mod menu for offline single-player play.
 
 ## Players
 
-- [Request a runtime](install/request-a-runtime.md) if setup does not recognize your build.
 
 - [Install on ScarlettPort](install/scarlettport.md): the mod menu runs in game here.
 - [Install on VIctory-NVIDIA](install/victory-nvidia.md): the mod menu runs in game.
 - [Mod menu](mod-menu.md): controls, settings, and what each item does.
 - [FAQ](faq.md): the menu does not show, black textures, slow games, controls.
+
+Not using VIctory? [Open a request for your runtime](install/request-a-runtime.md).
 
 ## Mod authors
 

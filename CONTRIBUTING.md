@@ -32,7 +32,7 @@ CI runs the same steps on `windows-latest`. Tests that need something a CI machi
 
 ### Checks with your own game executable
 
-These read your own copy of `game_scarlett_master.exe` (Xbox 1.0.2.1, SHA-256 `e95020b2…8993`). They never write to it. Never commit the executable or anything extracted from it.
+These read your own copy of `game_scarlett_master.exe` (SHA-256 `e95020b2…8993`). They never write to it. Never commit the executable or anything extracted from it.
 
 ```powershell
 python -I tools/check_scarlett_profile.py <exe> crates/palmhook/src/scarlett.rs

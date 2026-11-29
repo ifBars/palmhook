@@ -1,4 +1,4 @@
-//! Typed native calls for offline GTA VI mods.
+//! Typed native calls for offline mods on VIctory and compatible runtimes.
 //!
 //! The catalog records observed Xbox 1.0.2.1 native identities. A runtime
 //! supplies a backend after verifying the game's calling convention and phase.
