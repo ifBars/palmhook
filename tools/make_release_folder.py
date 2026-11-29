@@ -223,6 +223,8 @@ def main() -> int:
         for name in ("LICENSE", "NOTICE.md"):
             source = ROOT / name
             add_file(files, name, source, sha256_of(source))
+        instructions = ROOT / "installer" / "START-HERE.txt"
+        add_file(files, instructions.name, instructions, sha256_of(instructions))
         runtimes = []
         for spec in args.runtime:
             runtimes.extend(runtime_entries(spec, presets, palmhook, files))

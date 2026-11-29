@@ -2,6 +2,8 @@
 
 Palmhook runs Lua 5.4 mods through the `palmhook_lua.dll` companion. The companion loads from the runtime's `mods` folder and runs each mod in a separate Lua state on the game's script thread. Native and overlay availability depend on the runtime adapter.
 
+The [self-test](../examples/lua/selftest) passed 21 checks in Story on ScarlettPort 0.5.7 and VIctory-NVIDIA v2026.11.28.01. Both used the Windows release DLL on an RTX 3060 Ti. The script read player coordinates, health, model and the game timer, caught an ordinary Lua error and drew its result on screen. Both runs had changes disabled, and the host refused the health write. Of the 1,191 verified wrappers, 488 were callable in that mode.
+
 ## Install a Lua mod
 
 1. Install the bundled Lua companion with Palmhook setup. For a source build, run `cargo build --locked --release -p palmhook-lua-mod`.

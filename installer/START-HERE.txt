@@ -1,0 +1,21 @@
+Palmhook for Windows
+
+Extract the whole ZIP into one folder. Close the game and runtime. Drag your
+original runtime executable onto palmhook-setup.exe and review the install plan.
+
+For ScarlettPort, choose runtime\ScarlettPort-Runtime.exe. After setup, open
+Settings > Runtime > Local build in the ScarlettPort launcher and choose the
+installed scarlett-palmhook.exe. For VIctory-NVIDIA, choose victory.exe and
+start the installed Play with Palmhook.cmd.
+
+Press F4 to open the Palmhook menu in Story. Install Lua scripts under
+mods\lua beside the enabled runtime, with one folder or ZIP per script.
+The Lua companion is included. Start with changes disabled for read-only mods.
+
+Run setup again to update or repair. From PowerShell in this extracted folder,
+you can check the installed files, remove Palmhook, or prepare a support request.
+Replace <runtime folder> or <original exe> with your own path.
+
+  .\palmhook-setup.exe --status "<runtime folder>"
+  .\palmhook-setup.exe --uninstall "<runtime folder>"
+  .\palmhook-setup.exe --request "<original exe>"

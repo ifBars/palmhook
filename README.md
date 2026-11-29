@@ -12,6 +12,8 @@ Palmhook is an open-source modding kit for the Xbox build of GTA VI (version 1.0
 
 The SDK has 1,191 natives for this build: 278 written by hand and 913 generated. Each one passed a static check against the executable, an emulator run of its wrapper, and a check on the real mapped image. Those checks show that Palmhook calls each native correctly. They do not show what every native does in the game; see [Natives](docs/natives.md).
 
+The Windows Lua companion passed its 21-check self-test in Story on both runtimes. The script read live player data, handled errors and drew its result alongside the mod menu. See the [Lua guide](docs/lua.md).
+
 There are no screenshots here. The project publishes no game images, by policy.
 
 ## Play with mods

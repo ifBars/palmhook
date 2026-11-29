@@ -7,7 +7,7 @@ Palmhook's two adapters link the same mod host and D3D12 overlay into upstream r
 | [ScarlettPort](scarlettport/README.md) | [v0.5.7](https://github.com/ZigZagBoi1/ScarlettPort/releases/tag/v0.5.7) | `e47f23f` | `runtime/ScarlettPort-Runtime.exe` |
 | [VIctory-NVIDIA](victory-nvidia/README.md) | [v2026.11.28.01](https://github.com/trustno1-coder/VIctory-NVIDIA/releases/tag/v2026.11.28.01) | `63b902f` | `victory.exe` |
 
-The patches add the script hook, present-time overlay, input capture and adapter crate. Existing local builds demonstrated the mod menu. Those builds included additional runtime changes. The installer presets treat the clean adapter builds as experimental pending their own in-game checks.
+The patches add the script hook, present-time overlay, input capture and adapter crate. Clean local builds of both pinned releases loaded the menu and passed the 21-check Lua self-test in Story with changes disabled. The installer presets default new builds to experimental. Record the executable and companion hashes when verifying an installer package.
 
 ## Build
 
