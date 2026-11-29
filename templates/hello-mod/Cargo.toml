@@ -1,0 +1,21 @@
+[package]
+name = "hello-mod"
+description = "The smallest useful Palmhook mod: shows the player's position and health, and heals on F6"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Inside the Palmhook repository. In your own project use:
+# palmhook = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
+palmhook = { path = "../../crates/palmhook" }
+# 8x8 bitmap glyphs (public domain data) for the overlay text.
+font8x8 = "0.3"
+
+# Outside this workspace, also add:
+# [profile.release]
+# panic = "abort"

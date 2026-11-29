@@ -1,0 +1,30 @@
+# Palmhook: the SDK, the shared mod host, the overlay, the mod menu, the Lua
+# host and the hello-mod template build as one workspace.
+#
+# The two host crates (palmhook-host, palmhook-overlay-d3d12) take no
+# workspace inheritance on purpose: runtimes depend on them by git and build
+# them inside their own workspaces.
+[workspace]
+resolver = "3"
+members = [
+    "crates/palmhook",
+    "crates/palmhook-host",
+    "crates/palmhook-overlay-d3d12",
+    "crates/palmhook-menu",
+    "crates/palmhook-lua",
+    "templates/hello-mod",
+]
+# Kept for reference; they do not build from this repository alone.
+exclude = ["examples/companion", "prototypes/manager-gpui"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/ifBars/palmhook"
+
+# Companions must not unwind across the C ABI.
+[profile.release]
+panic = "abort"
+debug = "line-tables-only"

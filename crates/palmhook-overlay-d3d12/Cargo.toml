@@ -1,0 +1,38 @@
+[package]
+name = "palmhook-overlay-d3d12"
+description = "Draws Palmhook mod overlay pictures onto a D3D12 back buffer through a runtime-provided target."
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.88"
+# Ported from ScarlettPort's scarlett-gpu/src/host/modlayer.rs.
+license = "GPL-3.0-or-later"
+repository = "https://github.com/ifBars/palmhook"
+publish = false
+
+[dependencies]
+palmhook-host = { path = "../palmhook-host" }
+tracing = "0.1.44"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D_Fxc",
+    "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_Dxgi_Common",
+] }
+
+# The test's own WARP device, queue and fence wait.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.62.2", features = [
+    "Win32_Graphics_Dxgi",
+    "Win32_Security",
+    "Win32_System_Threading",
+] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

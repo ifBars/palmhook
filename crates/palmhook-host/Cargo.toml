@@ -1,0 +1,31 @@
+[package]
+name = "palmhook-host"
+description = "Runtime-neutral Palmhook mod host: script hook, companion loader, overlay and input capture state."
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.88"
+# Ported from ScarlettPort's scarlett-mods and scarlett-modio, and linked
+# into GPL runtimes.
+license = "GPL-3.0-or-later"
+repository = "https://github.com/ifBars/palmhook"
+publish = false
+
+[dependencies]
+anyhow = "1.0.104"
+tracing = "0.1.44"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
