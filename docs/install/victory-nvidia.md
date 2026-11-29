@@ -1,6 +1,6 @@
 # Install on VIctory-NVIDIA
 
-Palmhook has an adapter for VIctory-NVIDIA v2026.11.28.03 (commit `f4608f0`). The adapter builds and passes its tests, and its real-image test maps the real executable with every one of the 1,430 natives intact. The mod menu runs in game on it: it opens, draws over the game and navigates, and frame rate was unchanged with it loaded. Fewer menu items have been watched in play here than on ScarlettPort, so please report what you see.
+Palmhook has an adapter for VIctory-NVIDIA v2026.11.28.03 (commit `f4608f0`). The adapter builds and passes its tests, the mod menu opened and drew over the game on that release in a bounded run, and its real-image test maps the real executable with every one of the 1,430 natives intact. On the earlier v2026.11.28.01 adapter the menu also navigated, and frame rate was unchanged with it loaded. Fewer menu items have been watched in play here than on ScarlettPort, so please report what you see.
 
 You need:
 

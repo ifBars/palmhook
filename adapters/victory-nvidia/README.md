@@ -50,6 +50,7 @@ Checked on v2026.11.28.03 (`f4608f0`) on 2026-11-29. That release is v2026.11.28
 - With the Palmhook crates as local path overrides, `cargo build --locked --profile diag -p victory --features diagnostics` builds.
 - `cargo test -p victory-mods` passes. The real-image test mapped the real 1.0.2.1 executable, installed the hook on `PLAYER_PED_ID` and verified all 1,430 wrappers with 0 failures, using `palmhook_lua.dll`.
 - `cargo test -p victory-hle --lib gameinput` passes (28 tests, 1 ignored by upstream).
+- In game (bounded offline Story run, RTX 3060 Ti, Series S, DLSS performance): the hook ticked, the menu reported host `VIctory-NVIDIA` with capabilities 7, and F4 opened the mod menu, drawn over the game.
 
 ## Licence
 
