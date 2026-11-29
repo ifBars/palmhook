@@ -90,7 +90,7 @@ Some outputs are written only after an engine lookup succeeds, such as finding t
 
 ## Generated natives
 
-`tools/gen_named_natives.py` fits parameter types to the cells the scripts pass in this build. It matches by name because the hashes differ. It tries RDR2 first, then uses GTA V when it can supply or disambiguate a layout. Download the source databases separately. [RDR2 native data](https://github.com/alloc8or/rdr3-nativedb-data), [Cfx.re GTA V native reference](https://github.com/citizenfx/natives)
+`tools/gen_named_natives.py` fits parameter types to the cells the scripts pass in this build. It matches by name because the hashes differ. It tries RDR2 first, then uses GTA V when it can supply or disambiguate a layout. Download the source databases separately. [RDR2 native data](https://github.com/alloc8or/rdr3-nativedb-data), [GTA V native data](https://github.com/alloc8or/gta5-nativedb-data)
 
 The generator requires a single fitting layout and a matching result size. It supports selected scalar, vector and handle pointers that fit in the SDK's scratch buffer.
 
