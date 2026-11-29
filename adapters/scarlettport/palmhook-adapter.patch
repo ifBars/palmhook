@@ -1,0 +1,750 @@
+diff --git a/engine/Cargo.lock b/engine/Cargo.lock
+index 718fce4..ce7dae9 100644
+--- a/engine/Cargo.lock
++++ b/engine/Cargo.lock
+@@ -311,6 +311,24 @@ version = "0.2.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ccd077a3f06e5fc42b04bb59f70d5fe0cdb2c119eef0e240af7e287180ee23ba"
+ 
++[[package]]
++name = "palmhook-host"
++version = "0.3.0"
++dependencies = [
++ "anyhow",
++ "tracing",
++ "windows-sys",
++]
++
++[[package]]
++name = "palmhook-overlay-d3d12"
++version = "0.3.0"
++dependencies = [
++ "palmhook-host",
++ "tracing",
++ "windows",
++]
++
+ [[package]]
+ name = "pin-project-lite"
+ version = "0.2.18"
+@@ -392,6 +410,7 @@ dependencies = [
+  "scarlett-game",
+  "scarlett-hle",
+  "scarlett-loader",
++ "scarlett-mods",
+  "scarlett-pe",
+  "scarlett-shader",
+  "tempfile",
+@@ -429,6 +448,8 @@ version = "0.1.0"
+ dependencies = [
+  "anyhow",
+  "blake3",
++ "palmhook-host",
++ "palmhook-overlay-d3d12",
+  "scarlett-core",
+  "scarlett-formats",
+  "scarlett-game",
+@@ -446,6 +467,7 @@ name = "scarlett-hle"
+ version = "0.1.0"
+ dependencies = [
+  "opus-pure",
++ "palmhook-host",
+  "scarlett-formats",
+  "scarlett-gpu",
+  "scarlett-loader",
+@@ -472,6 +494,15 @@ dependencies = [
+  "windows-sys",
+ ]
+ 
++[[package]]
++name = "scarlett-mods"
++version = "0.1.0"
++dependencies = [
++ "anyhow",
++ "palmhook-host",
++ "scarlett-loader",
++]
++
+ [[package]]
+ name = "scarlett-pe"
+ version = "0.1.0"
+diff --git a/engine/Cargo.toml b/engine/Cargo.toml
+index 610619e..5094dd2 100644
+--- a/engine/Cargo.toml
++++ b/engine/Cargo.toml
+@@ -22,6 +22,10 @@ scarlett-shader = { path = "crates/scarlett-shader" }
+ scarlett-formats = { path = "crates/scarlett-formats" }
+ scarlett-pipeline = { path = "crates/scarlett-pipeline" }
+ scarlett-game = { path = "crates/scarlett-game" }
++scarlett-mods = { path = "crates/scarlett-mods" }
++# The shared Palmhook mod host (outside this repository; see docs/SCRIPT-HOOK.md).
++palmhook-host = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
++palmhook-overlay-d3d12 = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
+ 
+ # External crates
+ anyhow = "1.0.104"
+diff --git a/engine/apps/scarlett/Cargo.toml b/engine/apps/scarlett/Cargo.toml
+index 0726ad9..281aa05 100644
+--- a/engine/apps/scarlett/Cargo.toml
++++ b/engine/apps/scarlett/Cargo.toml
+@@ -18,6 +18,7 @@ scarlett-loader.workspace = true
+ scarlett-hle.workspace = true
+ scarlett-shader = { workspace = true, features = ["host"] }
+ scarlett-game.workspace = true
++scarlett-mods.workspace = true
+ anyhow.workspace = true
+ blake3.workspace = true
+ memchr.workspace = true
+diff --git a/engine/apps/scarlett/src/run.rs b/engine/apps/scarlett/src/run.rs
+index 8dcabfe..53e5737 100644
+--- a/engine/apps/scarlett/src/run.rs
++++ b/engine/apps/scarlett/src/run.rs
+@@ -183,6 +183,9 @@ pub fn run(
+         let size = image.info().size_of_image as usize;
+         // SAFETY: the image stays mapped, and nothing of it has run yet.
+         unsafe { scarlett_loader::write_sites::apply_asked(&image_name, image.base(), size) };
++        // Opt-in mod support (`SCARLETT_SCRIPT_HOOK`); unset, nothing changes.
++        // SAFETY: as above: mapped, bound, and not yet running.
++        unsafe { scarlett_mods::install_from_env(image.base(), size, hash.as_str())? };
+     }
+     // The output size and render scale (SCARLETT_OUTPUT, SCARLETT_RENDER_SCALE,
+     // SCARLETT_UPSCALER, or the SCARLETT_* names; each off without it).
+@@ -217,6 +220,7 @@ pub fn run(
+     let code = main
+         .join()
+         .map_err(|_| anyhow::anyhow!("title main thread panicked"))??;
++    scarlett_mods::shutdown();
+     println!("title exited with {code}");
+     Ok(())
+ }
+diff --git a/engine/crates/scarlett-gpu/Cargo.toml b/engine/crates/scarlett-gpu/Cargo.toml
+index cca5e9c..43d939b 100644
+--- a/engine/crates/scarlett-gpu/Cargo.toml
++++ b/engine/crates/scarlett-gpu/Cargo.toml
+@@ -8,6 +8,7 @@ license.workspace = true
+ publish.workspace = true
+ 
+ [dependencies]
++palmhook-overlay-d3d12.workspace = true
+ blake3.workspace = true
+ zlib-rs.workspace = true
+ tracing.workspace = true
+@@ -22,6 +23,7 @@ scarlett-shader.workspace = true
+ blake3.workspace = true
+ 
+ [dev-dependencies]
++palmhook-host.workspace = true
+ tempfile.workspace = true
+ 
+ [features]
+diff --git a/engine/crates/scarlett-gpu/src/host.rs b/engine/crates/scarlett-gpu/src/host.rs
+index f6ee0f9..e19ea14 100644
+--- a/engine/crates/scarlett-gpu/src/host.rs
++++ b/engine/crates/scarlett-gpu/src/host.rs
+@@ -3878,6 +3878,7 @@ pub(crate) mod aside;
+ pub(crate) mod awake;
+ mod card_steps;
+ pub(crate) mod indirects;
++mod modlayer;
+ #[cfg(feature = "diagnostics")]
+ mod panel;
+ mod place;
+@@ -9216,6 +9217,8 @@ struct Presenter {
+     hwnd: HWND,
+     meter: Meter,
+     composer: Option<crate::compose::Composer>,
++    /// Pictures companion mods show over the title's.
++    mods: modlayer::ModLayer,
+     #[cfg(feature = "diagnostics")]
+     panel: panel::Panel,
+ }
+@@ -9782,6 +9785,7 @@ impl Host {
+             };
+             #[cfg(feature = "diagnostics")]
+             p.panel.draw(self, copy, &back, (width, height), format);
++            p.mods.draw(self, copy, &back, (width, height), format);
+             #[cfg(not(feature = "diagnostics"))]
+             let _ = frame;
+             if composed {
+@@ -9884,6 +9888,7 @@ impl Host {
+                 hwnd,
+                 meter: Meter::new(),
+                 composer: None,
++                mods: modlayer::ModLayer::new(),
+                 #[cfg(feature = "diagnostics")]
+                 panel: panel::Panel::new(),
+             })
+diff --git a/engine/crates/scarlett-gpu/src/host/modlayer.rs b/engine/crates/scarlett-gpu/src/host/modlayer.rs
+new file mode 100644
+index 0000000..6d31f50
+--- /dev/null
++++ b/engine/crates/scarlett-gpu/src/host/modlayer.rs
+@@ -0,0 +1,175 @@
++//! Pictures companion mods show over the title's (`palmhook_host::overlay`),
++//! drawn onto the swap chain's buffer right before it is presented: after
++//! the frame captures, so saved frames and the recorder keep the title's own.
++//!
++//! The drawing is the shared `palmhook-overlay-d3d12`; this file lends it
++//! our device, the present's command list, its keep-alive and our render
++//! target views and upload memory. With nothing shown a present does one
++//! atomic load.
++
++use windows::Win32::Graphics::Direct3D12::*;
++use windows::Win32::Graphics::Dxgi::Common::*;
++
++use palmhook_overlay_d3d12::OverlayTarget;
++
++use super::{Host, HostList};
++
++/// The host and the present's list, as the shared overlay sees them.
++struct Target<'a> {
++    host: &'a Host,
++    list: &'a HostList,
++}
++
++impl OverlayTarget for Target<'_> {
++    fn device(&self) -> &ID3D12Device {
++        &self.host.device
++    }
++
++    fn list(&self) -> &ID3D12GraphicsCommandList {
++        &self.list.list
++    }
++
++    fn keep(&self, resource: &ID3D12Resource) {
++        self.list.keep(resource);
++    }
++
++    fn rtv(&self, back: &ID3D12Resource) -> D3D12_CPU_DESCRIPTOR_HANDLE {
++        self.host.rtv(Some(back), None)
++    }
++
++    fn upload(&self, bytes: u64) -> Option<(ID3D12Resource, *mut u8)> {
++        self.host.upload_buffer(bytes)
++    }
++}
++
++pub(super) struct ModLayer(palmhook_overlay_d3d12::ModLayer);
++
++impl ModLayer {
++    pub(super) fn new() -> ModLayer {
++        ModLayer(palmhook_overlay_d3d12::ModLayer::new())
++    }
++
++    /// Record the pictures onto `back` (a swap chain buffer `width` by
++    /// `height` of `format`, in the copy-destination state, where it is
++    /// left). Does nothing, and takes no lock, when no mod shows anything.
++    pub(super) fn draw(
++        &mut self,
++        host: &Host,
++        list: &HostList,
++        back: &ID3D12Resource,
++        size: (u32, u32),
++        format: DXGI_FORMAT,
++    ) {
++        let state = D3D12_RESOURCE_STATE_COPY_DEST;
++        self.0
++            .draw(&Target { host, list }, back, size, format, (state, state));
++    }
++}
++
++#[cfg(all(test, feature = "diagnostics"))]
++mod tests {
++    use super::*;
++    use crate::host::transition;
++    use palmhook_host::overlay;
++
++    /// A half-opaque green and an opaque blue pixel, placed one pixel in,
++    /// blend over a dark red picture on the card; the rest stays untouched.
++    #[test]
++    fn pictures_blend_premultiplied_at_their_place() {
++        let Some(host) = crate::host::host() else {
++            eprintln!("skipping mod overlay readback: no D3D12 device");
++            return;
++        };
++        let format = DXGI_FORMAT_R8G8B8A8_UNORM;
++        let (w, h) = (4_u32, 2_u32);
++        let mut back: Option<ID3D12Resource> = None;
++        let desc = D3D12_RESOURCE_DESC {
++            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
++            Width: u64::from(w),
++            Height: h,
++            DepthOrArraySize: 1,
++            MipLevels: 1,
++            Format: format,
++            SampleDesc: DXGI_SAMPLE_DESC {
++                Count: 1,
++                Quality: 0,
++            },
++            Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
++            ..Default::default()
++        };
++        unsafe {
++            host.device
++                .CreateCommittedResource(
++                    &D3D12_HEAP_PROPERTIES {
++                        Type: D3D12_HEAP_TYPE_DEFAULT,
++                        ..Default::default()
++                    },
++                    D3D12_HEAP_FLAG_NONE,
++                    &desc,
++                    D3D12_RESOURCE_STATE_RENDER_TARGET,
++                    None,
++                    &mut back,
++                )
++                .unwrap();
++        }
++        let back = back.unwrap();
++        let pixels: [u8; 8] = [0, 128, 0, 128, 0, 0, 255, 255];
++        const OWNER: u32 = 77;
++        unsafe { overlay::submit(OWNER, 0, Some((pixels.as_ptr(), 2, 1, 8)), 1, 0) }.unwrap();
++
++        let list = host.new_list().unwrap();
++        let mut layer = ModLayer::new();
++        unsafe {
++            list.list.ClearRenderTargetView(
++                host.rtv(Some(&back), None),
++                &[0.5, 0.0, 0.0, 1.0],
++                None,
++            );
++            list.list.ResourceBarrier(&[transition(
++                &back,
++                D3D12_RESOURCE_STATE_RENDER_TARGET,
++                D3D12_RESOURCE_STATE_COPY_DEST,
++            )]);
++        }
++        layer.draw(host, &list, &back, (w, h), format);
++        assert_eq!(overlay::display_size(), Some((w, h)));
++        assert_eq!(layer.0.textures(), 1, "one texture for the one picture");
++        let (buffer, footprint) = unsafe {
++            list.list.ResourceBarrier(&[transition(
++                &back,
++                D3D12_RESOURCE_STATE_COPY_DEST,
++                D3D12_RESOURCE_STATE_COPY_SOURCE,
++            )]);
++            crate::capture::read_back(&host.device, &list.list, &back).unwrap()
++        };
++        list.close();
++        host.execute(&[&list]);
++        overlay::clear_owner(OWNER);
++        unsafe {
++            host.device.GetDeviceRemovedReason().unwrap();
++            let mut mapped = std::ptr::null_mut();
++            buffer.Map(0, None, Some(&mut mapped)).unwrap();
++            let start = mapped.cast::<u8>().add(footprint.Offset as usize);
++            let row: [u8; 16] = std::slice::from_raw_parts(start, 16).try_into().unwrap();
++            let below: [u8; 4] =
++                std::slice::from_raw_parts(start.add(footprint.Footprint.RowPitch as usize + 4), 4)
++                    .try_into()
++                    .unwrap();
++            buffer.Unmap(0, None);
++            let expected = [
++                128, 0, 0, 255, 64, 128, 0, 255, 0, 0, 255, 255, 128, 0, 0, 255,
++            ];
++            for (actual, expected) in row.iter().zip(expected) {
++                assert!(actual.abs_diff(expected) <= 1, "unexpected blend {row:?}");
++            }
++            assert!(
++                below
++                    .iter()
++                    .zip([128_u8, 0, 0, 255])
++                    .all(|(a, e)| a.abs_diff(e) <= 1),
++                "outside the picture nothing changes: {below:?}"
++            );
++            eprintln!("D3D12 mod overlay readback RGBA: {row:?}");
++        }
++    }
++}
+diff --git a/engine/crates/scarlett-hle/Cargo.toml b/engine/crates/scarlett-hle/Cargo.toml
+index 0e6e328..cb21fca 100644
+--- a/engine/crates/scarlett-hle/Cargo.toml
++++ b/engine/crates/scarlett-hle/Cargo.toml
+@@ -8,6 +8,7 @@ license.workspace = true
+ publish.workspace = true
+ 
+ [dependencies]
++palmhook-host.workspace = true
+ scarlett-gpu.workspace = true
+ scarlett-loader.workspace = true
+ scarlett-pe.workspace = true
+diff --git a/engine/crates/scarlett-hle/src/modules/gameinput.rs b/engine/crates/scarlett-hle/src/modules/gameinput.rs
+index 662ad15..be65686 100644
+--- a/engine/crates/scarlett-hle/src/modules/gameinput.rs
++++ b/engine/crates/scarlett-hle/src/modules/gameinput.rs
+@@ -409,6 +409,35 @@ fn one_pad() -> bool {
+     std::env::var_os("SCARLETT_ONE_PAD").is_none_or(|v| v != "0")
+ }
+ 
++/// Host pad slots the title must not see (`SCARLETT_HIDE_PADS=0` or `0,2`),
++/// for a mod that reads a pad itself, such as the co-op bench driving the
++/// partner from a second controller. A hidden slot is never read here, so
++/// the title neither moves with it nor rumbles it; with every pad hidden the
++/// keyboard's stand-in pad is what the title plays with. Unset: none hidden.
++fn hidden_pads() -> [bool; PADS] {
++    let value = std::env::var("SCARLETT_HIDE_PADS").unwrap_or_default();
++    let (hidden, rejected) = parse_hidden(&value);
++    if !rejected.is_empty() {
++        tracing::warn!(?rejected, "SCARLETT_HIDE_PADS: expected slot numbers 0-3");
++    }
++    if hidden.iter().any(|&h| h) {
++        tracing::info!(?hidden, "host pad slots hidden from the title");
++    }
++    hidden
++}
++
++fn parse_hidden(value: &str) -> ([bool; PADS], Vec<String>) {
++    let mut hidden = [false; PADS];
++    let mut rejected = Vec::new();
++    for part in value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
++        match part.parse::<usize>() {
++            Ok(slot) if slot < PADS => hidden[slot] = true,
++            _ => rejected.push(part.to_owned()),
++        }
++    }
++    (hidden, rejected)
++}
++
+ #[repr(C)]
+ struct Table<const N: usize>([*const (); N]);
+ // SAFETY: function addresses only.
+@@ -607,6 +636,8 @@ pub struct Hub {
+     source: Mutex<Box<dyn Source>>,
+     /// The title sees one pad ([`one_pad`]).
+     one_pad: bool,
++    /// Host slots never read ([`hidden_pads`]).
++    hidden: [bool; PADS],
+     state: Mutex<State>,
+     /// A device callback returned.
+     returned: Condvar,
+@@ -630,7 +661,7 @@ fn now() -> u64 {
+ }
+ 
+ impl Hub {
+-    fn new(source: Box<dyn Source>, one_pad: bool) -> &'static Hub {
++    fn new(source: Box<dyn Source>, one_pad: bool, hidden: [bool; PADS]) -> &'static Hub {
+         let hub = Box::into_raw(Box::new(Hub {
+             object: Object {
+                 vtable: &INPUT,
+@@ -639,6 +670,7 @@ impl Hub {
+             devices: std::array::from_fn(Device::new),
+             source: Mutex::new(source),
+             one_pad,
++            hidden,
+             state: Mutex::new(State {
+                 slots: Default::default(),
+                 callbacks: Vec::new(),
+@@ -659,7 +691,7 @@ impl Hub {
+ 
+     /// A hub over the host's input, polled from now on.
+     fn start(source: Box<dyn Source>) -> &'static Hub {
+-        let hub = Hub::new(source, one_pad());
++        let hub = Hub::new(source, one_pad(), hidden_pads());
+         hub.poll();
+         std::thread::spawn(move || {
+             loop {
+@@ -678,7 +710,8 @@ impl Hub {
+     fn poll(&self) {
+         let (pads, mut keys, mouse) = {
+             let mut source = lock(&self.source);
+-            let mut pads: [_; PADS] = std::array::from_fn(|slot| source.pad(slot));
++            let mut pads: [_; PADS] =
++                std::array::from_fn(|slot| if self.hidden[slot] { None } else { source.pad(slot) });
+             // `SCARLETT_KBM=1` owns the mouse (`mouse_pad`); the plain
+             // mouse look stays off then so the two never fight over it.
+             if self.one_pad
+@@ -1607,6 +1640,9 @@ mod host {
+                 return instead(slot);
+             }
+             self.empty_until[slot] = None;
++            // Buttons a mod reads itself while it is in use (an open mod
++            // menu) never reach the title.
++            state.Gamepad.wButtons &= !palmhook_host::capture::pad_buttons();
+             #[allow(unused_mut)]
+             let mut pad = convert(&state.Gamepad);
+             // The scripted keys (`SCARLETT_KEYS`) also press the first
+@@ -1632,6 +1668,7 @@ mod host {
+                     .filter(|vk| !(0x10..=0x12).contains(vk) && !down.contains(vk))
+                     // SAFETY: plain queries.
+                     .filter(|&vk| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0)
++                    .filter(|&vk| !palmhook_host::capture::key(vk))
+                     .collect();
+                 down.extend(held);
+             }
+@@ -2014,12 +2051,45 @@ mod tests {
+     }
+ 
+     fn fake_with(one_pad: bool) -> (&'static Hub, Arc<Mutex<FakeHost>>) {
++        fake_hiding(one_pad, [false; PADS])
++    }
++
++    fn fake_hiding(one_pad: bool, hidden: [bool; PADS]) -> (&'static Hub, Arc<Mutex<FakeHost>>) {
+         let host = Arc::new(Mutex::new(FakeHost::default()));
+-        let hub = Hub::new(Box::new(Fake(Arc::clone(&host))), one_pad);
++        let hub = Hub::new(Box::new(Fake(Arc::clone(&host))), one_pad, hidden);
+         hub.poll();
+         (hub, host)
+     }
+ 
++    #[test]
++    fn hidden_pad_slots_never_reach_the_title() {
++        assert_eq!(parse_hidden("0, 2"), ([true, false, true, false], vec![]));
++        assert_eq!(parse_hidden("4,x").1, ["4", "x"]);
++        assert_eq!(parse_hidden("").0, [false; PADS]);
++        for one_pad in [true, false] {
++            let (hub, host) = fake_hiding(one_pad, [true, false, false, false]);
++            let fallback = |hub: &Hub| match &hub.state().slots[FALLBACK].history.back().unwrap().value {
++                Value::Pad(p) => *p,
++                Value::Keys(_) => unreachable!(),
++            };
++            // The bench pad in slot 0 is pushed hard; the keyboard holds W.
++            host.lock().unwrap().pads[0] = Some(PadState { buttons: A, left_x: -1.0, ..Default::default() });
++            host.lock().unwrap().keys = vec![key(b'W')];
++            hub.poll();
++            let p = fallback(hub);
++            assert_eq!((p.buttons, p.left_x, p.left_y), (0, 0.0, 1.0), "one_pad={one_pad}");
++            assert!(!hub.state().slots[0].connected);
++            // A visible pad in another slot still reaches the title.
++            host.lock().unwrap().pads[1] = Some(PadState { buttons: B, ..Default::default() });
++            hub.poll();
++            if one_pad {
++                assert_eq!(fallback(hub).buttons, B);
++            } else {
++                assert!(hub.state().slots[1].connected && !hub.state().slots[0].connected);
++            }
++        }
++    }
++
+     fn key(virtual_key: u8) -> KeyState {
+         KeyState {
+             scan_code: u32::from(virtual_key) + 0x100,
+diff --git a/engine/crates/scarlett-mods/Cargo.toml b/engine/crates/scarlett-mods/Cargo.toml
+new file mode 100644
+index 0000000..a0002f9
+--- /dev/null
++++ b/engine/crates/scarlett-mods/Cargo.toml
+@@ -0,0 +1,18 @@
++[package]
++name = "scarlett-mods"
++description = "ScarlettPort's adapter for the shared Palmhook mod host (script hook, companions, overlay, input capture)."
++version.workspace = true
++edition.workspace = true
++rust-version.workspace = true
++license.workspace = true
++publish.workspace = true
++
++[dependencies]
++palmhook-host.workspace = true
++anyhow.workspace = true
++
++[dev-dependencies]
++scarlett-loader.workspace = true
++
++[lints]
++workspace = true
+diff --git a/engine/crates/scarlett-mods/src/lib.rs b/engine/crates/scarlett-mods/src/lib.rs
+new file mode 100644
+index 0000000..1489b9c
+--- /dev/null
++++ b/engine/crates/scarlett-mods/src/lib.rs
+@@ -0,0 +1,48 @@
++//! ScarlettPort's adapter for the shared Palmhook mod host
++//! (<https://github.com/ifBars/palmhook>, crate `palmhook-host`).
++//!
++//! Nothing here runs unless a launch has mods or sets `SCARLETT_SCRIPT_HOOK`.
++//! Then, for a build with recorded hook sites whose bytes match, a detour on
++//! a frequently called native wrapper either records passive counters
++//! (`observe`) or runs companion DLLs once per game frame on a title script
++//! thread (`tick`). The runtime's other three points are the presenter
++//! (`scarlett-gpu/src/host/modlayer.rs`, through `palmhook-overlay-d3d12`),
++//! the input layer (`scarlett-hle/src/modules/gameinput.rs`, through
++//! [`palmhook_host::capture`]) and [`shutdown`] at exit.
++//!
++//! Each setting is read as `PALMHOOK_<NAME>` first, then `SCARLETT_<NAME>`:
++//!
++//! | Variable | Meaning |
++//! | --- | --- |
++//! | `SCARLETT_SCRIPT_HOOK` | `observe` or `tick`; unset ticks when there is a mod, `0` never hooks |
++//! | `SCARLETT_MODS_DIR` | Mods folder; default `mods` beside `scarlett.exe` |
++//! | `SCARLETT_COMPANION` | More companion DLLs, separated by `;` |
++//! | `SCARLETT_SCRIPT_HOOK_LOG` | JSON receipt path, rewritten every 2 s and at exit |
++
++#[cfg(windows)]
++pub use palmhook_host::{CompanionSource, Mode, NativeContext, install, shutdown};
++pub use palmhook_host::{HostInfo, abi, sites};
++
++/// ScarlettPort, as version 3 companions see it.
++pub const HOST: HostInfo = HostInfo {
++    name: "ScarlettPort",
++    version: env!("CARGO_PKG_VERSION"),
++    env_prefix: "SCARLETT_",
++    capabilities: abi::CAP_OVERLAY | abi::CAP_INPUT_CAPTURE | abi::CAP_DISPLAY_SIZE,
++};
++
++/// Install the hook a launch asks for ([`palmhook_host::install_from_env`]
++/// with [`HOST`]).
++///
++/// # Safety
++/// `base..base+size` is the mapped title image, imports bound, and no title
++/// code has run yet.
++#[cfg(windows)]
++pub unsafe fn install_from_env(
++    base: usize,
++    size: usize,
++    build_blake3: &str,
++) -> anyhow::Result<Option<Mode>> {
++    // SAFETY: per this function's contract.
++    unsafe { palmhook_host::install_from_env(&HOST, base, size, build_blake3) }
++}
+diff --git a/engine/crates/scarlett-mods/tests/real_image.rs b/engine/crates/scarlett-mods/tests/real_image.rs
+new file mode 100644
+index 0000000..f57bf10
+--- /dev/null
++++ b/engine/crates/scarlett-mods/tests/real_image.rs
+@@ -0,0 +1,96 @@
++//! Maps the real title executable with ScarlettPort's loader, exactly as a
++//! launch does before title code runs (TLS redirect and all), then installs
++//! the hook and loads the real companion DLL against it. No title code runs:
++//! the image has no entry point, imports are not bound, and nothing calls
++//! the hooked wrapper. The companion must take ABI version 3, as the
++//! Palmhook companion does. Skipped unless `SCARLETT_TEST_TITLE_EXE` and
++//! `SCARLETT_TEST_COMPANION` are set; `SCARLETT_TEST_IMAGES` picks the
++//! folder for the prepared image copy (default: the system temp folder).
++
++use std::path::PathBuf;
++
++use scarlett_mods::{CompanionSource, HOST, Mode, install, shutdown, sites};
++
++#[test]
++fn the_real_mapped_image_takes_the_hook_and_every_profiled_wrapper_verifies() {
++    let (Some(exe), Some(companion)) = (
++        std::env::var_os("SCARLETT_TEST_TITLE_EXE").map(PathBuf::from),
++        std::env::var_os("SCARLETT_TEST_COMPANION").map(PathBuf::from),
++    ) else {
++        eprintln!("SCARLETT_TEST_TITLE_EXE or SCARLETT_TEST_COMPANION not set; skipping");
++        return;
++    };
++    let images = std::env::var_os("SCARLETT_TEST_IMAGES")
++        .map(PathBuf::from)
++        .unwrap_or_else(|| std::env::temp_dir().join("scarlett-real-image-test"));
++    let receipt = images.join(format!("companion-{}.json", std::process::id()));
++    // SAFETY: set before other threads exist in this test process.
++    unsafe {
++        std::env::set_var("VI_COMPANION_LOG", &receipt);
++        std::env::remove_var("VI_COMPANION_MODE");
++        std::env::remove_var("VI_COMPANION_MUTATION");
++    }
++
++    let original = std::fs::read(&exe).expect("title executable");
++    let prepared = scarlett_loader::prepare(&original).expect("prepare");
++    let blake3 = prepared.original_hash.to_hex();
++    let sites = sites::for_build(blake3.as_str()).expect("build has recorded hook sites");
++    let image = scarlett_loader::load(&prepared, &images).expect("map the image");
++    drop(original);
++    let (base, size) = (image.base(), image.info().size_of_image as usize);
++    eprintln!("mapped {} at {base:#x}, {size:#x} bytes", blake3);
++
++    // SAFETY: mapped, not bound, never executed.
++    let read = |rva: u32, len: usize| unsafe {
++        std::slice::from_raw_parts((base + rva as usize) as *const u8, len).to_vec()
++    };
++    assert_eq!(
++        read(sites.tick.rva, sites.tick.prologue.len()),
++        sites.tick.prologue
++    );
++    assert_eq!(
++        read(sites.timer.rva, sites.timer.prologue.len()),
++        sites.timer.prologue
++    );
++
++    // SAFETY: as above; nothing executes the image.
++    unsafe {
++        install(
++            &HOST,
++            base,
++            size,
++            sites,
++            Mode::Tick,
++            vec![CompanionSource::Dll(companion)],
++            None,
++        )
++    }
++    .expect("hook and companion install on the real image");
++
++    let patched = read(sites.tick.rva, 14);
++    assert_eq!(
++        &patched[..6],
++        &[0xFF, 0x25, 0, 0, 0, 0],
++        "absolute jump at the tick site"
++    );
++    let target = u64::from_le_bytes(patched[6..14].try_into().unwrap()) as usize;
++    assert!(
++        target < base || target >= base + size,
++        "jump leaves the image for the hook"
++    );
++    assert_eq!(
++        read(sites.timer.rva, sites.timer.prologue.len()),
++        sites.timer.prologue,
++        "timer untouched"
++    );
++
++    shutdown();
++    let json = std::fs::read_to_string(&receipt).expect("companion receipt");
++    let _ = std::fs::remove_file(&receipt);
++    eprintln!("{json}");
++    assert!(json.contains("\"verified_wrappers\":1191"), "{json}");
++    assert!(json.contains("\"failed_wrappers\":[]"), "{json}");
++    assert!(json.contains("\"ticks\":0"), "no tick ran: {json}");
++    // The Palmhook companion takes version 3 and records the runtime.
++    assert!(json.contains("\"name\":\"ScarlettPort\""), "{json}");
++}
+diff --git a/engine/docs/SCRIPT-HOOK.md b/engine/docs/SCRIPT-HOOK.md
+new file mode 100644
+index 0000000..79ddae8
+--- /dev/null
++++ b/engine/docs/SCRIPT-HOOK.md
+@@ -0,0 +1,45 @@
++# Script hook and mods (experimental)
++
++Mod support comes from the shared Palmhook host, https://github.com/ifBars/palmhook (crates `palmhook-host` and `palmhook-overlay-d3d12`, git dependencies in `Cargo.toml`). Other runtimes of the same title, such as VIctory-NVIDIA, use the same crates. `crates/scarlett-mods` is ScarlettPort's adapter: it names the runtime (`ScarlettPort`, settings prefix `SCARLETT_`) and installs the hook. It works for title builds with recorded hook sites (`crates/palmhook-host/src/sites.rs` in the Palmhook repository). Mods are companion DLLs. With no mods folder and no `SCARLETT_SCRIPT_HOOK`, the engine does not touch the title.
++
++## Installing mods
++
++Put each mod's DLL in a `mods` folder beside `scarlett.exe`. The engine loads every `*.dll` there in file-name order (case-insensitive) and runs each one's tick, in that order, once per game frame. Rename a DLL (for example to `menu.dll.off`) to turn it off.
++
++Each of the first four settings can also be given as `PALMHOOK_<NAME>` (`PALMHOOK_MODS_DIR`, ...), which every runtime with the host reads before its own name.
++
++| Variable | Meaning |
++| --- | --- |
++| `SCARLETT_MODS_DIR` | Load mods from this folder instead of `mods` beside the executable |
++| `SCARLETT_COMPANION` | More companion DLLs, separated by `;`, loaded after the folder's |
++| `SCARLETT_SCRIPT_HOOK` | Unset: tick when there is a mod, otherwise leave the title alone. `0`: never hook, even with mods. `observe`: record passive counters only. `tick`: require at least one mod. |
++| `SCARLETT_SCRIPT_HOOK_LOG` | JSON receipt path, rewritten every 2 seconds and at exit |
++| `SCARLETT_HIDE_PADS` | XInput slots the title must not see, such as `0` or `0,2`. The co-op bench reads that controller itself; with every pad hidden, the keyboard's stand-in pad drives the title. This is input-layer code (`scarlett-hle/src/modules/gameinput.rs`) and works with or without the hook. |
++
++A mod that fails to load or declines (wrong build, bad settings) is reported and skipped; the others still run. The engine refuses the launch only when the hook is asked for and cannot be honored: the build has no hook sites, the recorded bytes differ, or no mod started. A run never claims a hook it does not have.
++
++## Companion ABI
++
++A mod exports `vi_companion_init_v3` (preferred), `vi_companion_init_v2` or `vi_companion_init_v1` (`crates/palmhook-host/src/abi.rs` in the Palmhook repository, which also documents the ABI for mod authors). Version 2's host record adds:
++
++- an owner id, unique per loaded mod;
++- `overlay_submit`: a premultiplied RGBA8 picture to show at a place on the presented picture, per owner and layer (four layers each), or none to hide a layer;
++- `display_size`: the presented picture's size;
++- `input_capture`: Windows virtual keys and XInput pad buttons the title must not see while the mod uses them (an open mod menu).
++
++Version 3's adds the runtime's name (`ScarlettPort`), version and capabilities (overlay, input capture and display size, all three here).
++
++Overlay pictures and captures live in `palmhook_host::overlay` and `palmhook_host::capture`, which the presenter and the input layer read. Shutdown hides every mod's pictures and releases its inputs.
++
++## How it works
++
++- Sites are keyed by the executable's BLAKE3. Before patching, the engine compares the recorded prologue bytes with the mapped image.
++- The detour replaces the first 14 bytes of the `PLAYER_PED_ID` wrapper with an absolute jump. The trampoline runs the relocated prologue and jumps back. Install happens after the write-site patches and before `spawn_main`, so no title thread can be inside the patched bytes.
++- In `observe` mode, the hook forwards each call and records counts, context statuses, threads, caller RVAs and the returned handle. It calls nothing.
++- In `tick` mode, after forwarding, the hook reads the lock-free `GET_GAME_TIMER` wrapper. When the timer has changed, it runs every mod once on the calling thread. `call_wrapper` works only inside that tick.
++- The presenter draws mod pictures onto the swap chain's buffer just before `Present`, after frame captures (`scarlett-gpu/src/host/modlayer.rs`, which lends `palmhook-overlay-d3d12` the device, the present's command list and upload memory). With nothing shown, a present does one atomic load. A picture's pixels are uploaded only when it changes; each shown picture is then one blended quad per present.
++- The input layer drops captured pad buttons from every host pad and captured keys from the keyboard before the title sees them. Each check is an atomic load.
++
++## Status
++
++The shared crates' tests (`cargo test` in the Palmhook repository) cover this: companions of versions 1, 2 and 3 tick in order on one frame, the version 2 one's picture and input capture reach the shared state, the version 3 one reads the runtime's description, and shutdown clears both. A WARP test there draws pictures over a cleared buffer and reads back the expected premultiplied blend, with pixels outside the picture unchanged; `modlayer.rs` keeps the same test on our own device (`--features diagnostics`). `crates/scarlett-mods/tests/real_image.rs` (opt-in) maps the real executable with the loader, installs the hook on it and loads the companion, and expects the companion to verify all 1191 profiled wrappers; no title code runs in that test. Set `SCARLETT_TEST_TITLE_EXE` and `SCARLETT_TEST_COMPANION` to run it; without them it skips. In-game results are recorded in the Palmhook repository's documentation.

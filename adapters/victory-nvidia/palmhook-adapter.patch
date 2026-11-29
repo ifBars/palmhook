@@ -1,0 +1,621 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 9a656d8..d28b4c3 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -311,6 +311,24 @@ version = "0.2.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ccd077a3f06e5fc42b04bb59f70d5fe0cdb2c119eef0e240af7e287180ee23ba"
+ 
++[[package]]
++name = "palmhook-host"
++version = "0.3.0"
++dependencies = [
++ "anyhow",
++ "tracing",
++ "windows-sys",
++]
++
++[[package]]
++name = "palmhook-overlay-d3d12"
++version = "0.3.0"
++dependencies = [
++ "palmhook-host",
++ "tracing",
++ "windows",
++]
++
+ [[package]]
+ name = "pin-project-lite"
+ version = "0.2.18"
+@@ -641,6 +659,7 @@ dependencies = [
+  "victory-game",
+  "victory-hle",
+  "victory-loader",
++ "victory-mods",
+  "victory-pe",
+  "victory-shader",
+  "walkdir",
+@@ -676,6 +695,8 @@ version = "0.1.0"
+ dependencies = [
+  "anyhow",
+  "blake3",
++ "palmhook-host",
++ "palmhook-overlay-d3d12",
+  "tempfile",
+  "tracing",
+  "victory-formats",
+@@ -691,6 +712,7 @@ name = "victory-hle"
+ version = "0.1.0"
+ dependencies = [
+  "opus-pure",
++ "palmhook-host",
+  "tempfile",
+  "tracing",
+  "victory-formats",
+@@ -717,6 +739,15 @@ dependencies = [
+  "windows-sys",
+ ]
+ 
++[[package]]
++name = "victory-mods"
++version = "0.1.0"
++dependencies = [
++ "anyhow",
++ "palmhook-host",
++ "victory-loader",
++]
++
+ [[package]]
+ name = "victory-pe"
+ version = "0.1.0"
+diff --git a/Cargo.toml b/Cargo.toml
+index 4e21b69..acf0316 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -22,6 +22,10 @@ victory-shader = { path = "crates/victory-shader" }
+ victory-formats = { path = "crates/victory-formats" }
+ victory-pipeline = { path = "crates/victory-pipeline" }
+ victory-game = { path = "crates/victory-game" }
++victory-mods = { path = "crates/victory-mods" }
++# The shared Palmhook mod host (outside this repository; see crates/victory-mods).
++palmhook-host = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
++palmhook-overlay-d3d12 = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
+ 
+ # External crates
+ anyhow = "1.0.104"
+diff --git a/apps/victory/Cargo.toml b/apps/victory/Cargo.toml
+index efaa109..3d4d1f2 100644
+--- a/apps/victory/Cargo.toml
++++ b/apps/victory/Cargo.toml
+@@ -14,6 +14,7 @@ victory-loader.workspace = true
+ victory-hle.workspace = true
+ victory-shader = { workspace = true, features = ["host"] }
+ victory-game.workspace = true
++victory-mods.workspace = true
+ victory-formats.workspace = true
+ anyhow.workspace = true
+ blake3.workspace = true
+diff --git a/apps/victory/src/run.rs b/apps/victory/src/run.rs
+index b27a695..a4ea5f1 100644
+--- a/apps/victory/src/run.rs
++++ b/apps/victory/src/run.rs
+@@ -329,6 +329,10 @@ pub fn run(
+         let size = image.info().size_of_image as usize;
+         // SAFETY: the image stays mapped, and nothing of it has run yet.
+         unsafe { victory_loader::write_sites::apply_asked(&image_name, image.base(), size) };
++        // Opt-in mod support (Palmhook: a `mods` folder beside victory.exe or
++        // `VICTORY_SCRIPT_HOOK`); without either, nothing changes.
++        // SAFETY: as above: mapped, bound, and not yet running.
++        unsafe { victory_mods::install_from_env(image.base(), size, hash.as_str())? };
+     }
+     // The frame rate (VICTORY_FRAME_INTERVAL_MS, off without it): our frame
+     // clock ticks at that interval (victory-gpu), and the title is given
+@@ -378,6 +382,7 @@ pub fn run(
+     let code = main
+         .join()
+         .map_err(|_| anyhow::anyhow!("title main thread panicked"))??;
++    victory_mods::shutdown();
+     println!("title exited with {code}");
+     Ok(())
+ }
+diff --git a/crates/victory-gpu/Cargo.toml b/crates/victory-gpu/Cargo.toml
+index 2b4c5b0..31c2013 100644
+--- a/crates/victory-gpu/Cargo.toml
++++ b/crates/victory-gpu/Cargo.toml
+@@ -8,6 +8,7 @@ license.workspace = true
+ publish.workspace = true
+ 
+ [dependencies]
++palmhook-overlay-d3d12.workspace = true
+ blake3.workspace = true
+ zlib-rs.workspace = true
+ tracing.workspace = true
+@@ -20,6 +21,7 @@ victory-shader = { workspace = true, features = ["host"] }
+ blake3.workspace = true
+ 
+ [dev-dependencies]
++palmhook-host.workspace = true
+ tempfile.workspace = true
+ 
+ [features]
+diff --git a/crates/victory-gpu/src/host.rs b/crates/victory-gpu/src/host.rs
+index 6671067..16e37b5 100644
+--- a/crates/victory-gpu/src/host.rs
++++ b/crates/victory-gpu/src/host.rs
+@@ -4200,6 +4200,7 @@ mod card_steps;
+ pub(crate) mod indirects;
+ mod font;
+ mod menu;
++mod modlayer;
+ mod panel;
+ mod place;
+ mod send;
+@@ -9638,6 +9639,8 @@ struct Presenter {
+     notice: panel::Notice,
+     /// The F1 settings menu.
+     menu: menu::Menu,
++    /// Pictures companion mods show over the title's.
++    mods: modlayer::ModLayer,
+     /// The swap chain lets a frame be shown at once ([`tearing`]): its flags, kept for
+     /// ResizeBuffers, which may not change them.
+     tearing: bool,
+@@ -10445,6 +10448,8 @@ impl Host {
+                 crate::popwatch::take(&self.device, list, texture)
+             };
+             p.panel.draw(self, copy, &back, (width, height), format);
++            // Mod pictures under our notice and the F1 menu, which stay on top.
++            p.mods.draw(self, copy, &back, (width, height), format);
+             p.notice.draw(self, copy, &back, (width, height), format);
+             p.menu.draw(self, copy, &back, (width, height), format);
+             #[cfg(not(feature = "diagnostics"))]
+@@ -10624,6 +10629,7 @@ impl Host {
+                 panel: panel::Panel::new(),
+                 notice: panel::Notice::new(),
+                 menu: menu::Menu::new(),
++                mods: modlayer::ModLayer::new(),
+                 tearing,
+                 presents_tearing: tearing,
+                 present_refused: false,
+diff --git a/crates/victory-gpu/src/host/modlayer.rs b/crates/victory-gpu/src/host/modlayer.rs
+new file mode 100644
+index 0000000..f9cbf93
+--- /dev/null
++++ b/crates/victory-gpu/src/host/modlayer.rs
+@@ -0,0 +1,177 @@
++//! Pictures companion mods show over the title's (`palmhook_host::overlay`),
++//! drawn onto the swap chain's buffer right before it is presented: after
++//! the frame captures, so saved frames keep the title's own, and under our
++//! notice and the F1 menu. With FSR frame generation on, the generated
++//! frames are made from buffers that carry the pictures.
++//!
++//! The drawing is the shared `palmhook-overlay-d3d12`; this file lends it
++//! our device, the present's command list, its keep-alive and our render
++//! target views and upload memory. With nothing shown a present does one
++//! atomic load.
++
++use windows::Win32::Graphics::Direct3D12::*;
++use windows::Win32::Graphics::Dxgi::Common::*;
++
++use palmhook_overlay_d3d12::OverlayTarget;
++
++use super::{Host, HostList};
++
++/// The host and the present's list, as the shared overlay sees them.
++struct Target<'a> {
++    host: &'a Host,
++    list: &'a HostList,
++}
++
++impl OverlayTarget for Target<'_> {
++    fn device(&self) -> &ID3D12Device {
++        &self.host.device
++    }
++
++    fn list(&self) -> &ID3D12GraphicsCommandList {
++        &self.list.list
++    }
++
++    fn keep(&self, resource: &ID3D12Resource) {
++        self.list.keep(resource);
++    }
++
++    fn rtv(&self, back: &ID3D12Resource) -> D3D12_CPU_DESCRIPTOR_HANDLE {
++        self.host.rtv(Some(back), None)
++    }
++
++    fn upload(&self, bytes: u64) -> Option<(ID3D12Resource, *mut u8)> {
++        self.host.upload_buffer(bytes)
++    }
++}
++
++pub(super) struct ModLayer(palmhook_overlay_d3d12::ModLayer);
++
++impl ModLayer {
++    pub(super) fn new() -> ModLayer {
++        ModLayer(palmhook_overlay_d3d12::ModLayer::new())
++    }
++
++    /// Record the pictures onto `back` (a swap chain buffer `width` by
++    /// `height` of `format`, in the copy-destination state, where it is
++    /// left). Does nothing, and takes no lock, when no mod shows anything.
++    pub(super) fn draw(
++        &mut self,
++        host: &Host,
++        list: &HostList,
++        back: &ID3D12Resource,
++        size: (u32, u32),
++        format: DXGI_FORMAT,
++    ) {
++        let state = D3D12_RESOURCE_STATE_COPY_DEST;
++        self.0
++            .draw(&Target { host, list }, back, size, format, (state, state));
++    }
++}
++
++#[cfg(all(test, feature = "diagnostics"))]
++mod tests {
++    use super::*;
++    use crate::host::transition;
++    use palmhook_host::overlay;
++
++    /// A half-opaque green and an opaque blue pixel, placed one pixel in,
++    /// blend over a dark red picture on the card; the rest stays untouched.
++    #[test]
++    fn pictures_blend_premultiplied_at_their_place() {
++        let Some(host) = crate::host::host() else {
++            eprintln!("skipping mod overlay readback: no D3D12 device");
++            return;
++        };
++        let format = DXGI_FORMAT_R8G8B8A8_UNORM;
++        let (w, h) = (4_u32, 2_u32);
++        let mut back: Option<ID3D12Resource> = None;
++        let desc = D3D12_RESOURCE_DESC {
++            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
++            Width: u64::from(w),
++            Height: h,
++            DepthOrArraySize: 1,
++            MipLevels: 1,
++            Format: format,
++            SampleDesc: DXGI_SAMPLE_DESC {
++                Count: 1,
++                Quality: 0,
++            },
++            Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
++            ..Default::default()
++        };
++        unsafe {
++            host.device
++                .CreateCommittedResource(
++                    &D3D12_HEAP_PROPERTIES {
++                        Type: D3D12_HEAP_TYPE_DEFAULT,
++                        ..Default::default()
++                    },
++                    D3D12_HEAP_FLAG_NONE,
++                    &desc,
++                    D3D12_RESOURCE_STATE_RENDER_TARGET,
++                    None,
++                    &mut back,
++                )
++                .unwrap();
++        }
++        let back = back.unwrap();
++        let pixels: [u8; 8] = [0, 128, 0, 128, 0, 0, 255, 255];
++        const OWNER: u32 = 77;
++        unsafe { overlay::submit(OWNER, 0, Some((pixels.as_ptr(), 2, 1, 8)), 1, 0) }.unwrap();
++
++        let list = host.new_list().unwrap();
++        let mut layer = ModLayer::new();
++        unsafe {
++            list.list.ClearRenderTargetView(
++                host.rtv(Some(&back), None),
++                &[0.5, 0.0, 0.0, 1.0],
++                None,
++            );
++            list.list.ResourceBarrier(&[transition(
++                &back,
++                D3D12_RESOURCE_STATE_RENDER_TARGET,
++                D3D12_RESOURCE_STATE_COPY_DEST,
++            )]);
++        }
++        layer.draw(host, &list, &back, (w, h), format);
++        assert_eq!(overlay::display_size(), Some((w, h)));
++        assert_eq!(layer.0.textures(), 1, "one texture for the one picture");
++        let (buffer, footprint) = unsafe {
++            list.list.ResourceBarrier(&[transition(
++                &back,
++                D3D12_RESOURCE_STATE_COPY_DEST,
++                D3D12_RESOURCE_STATE_COPY_SOURCE,
++            )]);
++            crate::capture::read_back(&host.device, &list.list, &back).unwrap()
++        };
++        list.close();
++        host.execute(&[&list]);
++        overlay::clear_owner(OWNER);
++        unsafe {
++            host.device.GetDeviceRemovedReason().unwrap();
++            let mut mapped = std::ptr::null_mut();
++            buffer.Map(0, None, Some(&mut mapped)).unwrap();
++            let start = mapped.cast::<u8>().add(footprint.Offset as usize);
++            let row: [u8; 16] = std::slice::from_raw_parts(start, 16).try_into().unwrap();
++            let below: [u8; 4] =
++                std::slice::from_raw_parts(start.add(footprint.Footprint.RowPitch as usize + 4), 4)
++                    .try_into()
++                    .unwrap();
++            buffer.Unmap(0, None);
++            let expected = [
++                128, 0, 0, 255, 64, 128, 0, 255, 0, 0, 255, 255, 128, 0, 0, 255,
++            ];
++            for (actual, expected) in row.iter().zip(expected) {
++                assert!(actual.abs_diff(expected) <= 1, "unexpected blend {row:?}");
++            }
++            assert!(
++                below
++                    .iter()
++                    .zip([128_u8, 0, 0, 255])
++                    .all(|(a, e)| a.abs_diff(e) <= 1),
++                "outside the picture nothing changes: {below:?}"
++            );
++            eprintln!("D3D12 mod overlay readback RGBA: {row:?}");
++        }
++    }
++}
+diff --git a/crates/victory-hle/Cargo.toml b/crates/victory-hle/Cargo.toml
+index 8f4eb08..a86bc6f 100644
+--- a/crates/victory-hle/Cargo.toml
++++ b/crates/victory-hle/Cargo.toml
+@@ -8,6 +8,7 @@ license.workspace = true
+ publish.workspace = true
+ 
+ [dependencies]
++palmhook-host.workspace = true
+ victory-gpu.workspace = true
+ victory-loader.workspace = true
+ victory-pe.workspace = true
+diff --git a/crates/victory-hle/src/modules/gameinput.rs b/crates/victory-hle/src/modules/gameinput.rs
+index 933e31a..ceb9494 100644
+--- a/crates/victory-hle/src/modules/gameinput.rs
++++ b/crates/victory-hle/src/modules/gameinput.rs
+@@ -1302,6 +1302,9 @@ mod host {
+                 return None;
+             }
+             self.empty_until[slot] = None;
++            // Buttons a mod reads itself while it is in use (an open mod
++            // menu) never reach the title.
++            state.Gamepad.wButtons &= !palmhook_host::capture::pad_buttons();
+             Some(convert(&state.Gamepad))
+         }
+     }
+@@ -1314,6 +1317,8 @@ mod host {
+                 0
+             } else {
+                 [0x01, 0x02, 0x04, 0x05, 0x06].into_iter().enumerate()
++                    // A mouse button a mod captured is not the title's.
++                    .filter(|&(_, vk)| !palmhook_host::capture::key(vk as u8))
+                     // SAFETY: virtual-key state query.
+                     .fold(0, |bits, (i, vk)| bits | ((unsafe { GetAsyncKeyState(vk) } < 0) as u32) << i)
+             };
+@@ -1361,6 +1366,7 @@ mod host {
+                     .filter(|vk| !(0x10..=0x12).contains(vk) && !down.contains(vk))
+                     // SAFETY: plain queries.
+                     .filter(|&vk| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0)
++                    .filter(|&vk| !palmhook_host::capture::key(vk))
+                     .collect();
+                 down.extend(held);
+             }
+diff --git a/crates/victory-mods/Cargo.toml b/crates/victory-mods/Cargo.toml
+new file mode 100644
+index 0000000..389e9d7
+--- /dev/null
++++ b/crates/victory-mods/Cargo.toml
+@@ -0,0 +1,18 @@
++[package]
++name = "victory-mods"
++description = "VIctory-NVIDIA's adapter for the shared Palmhook mod host (script hook, companions, overlay, input capture)."
++version.workspace = true
++edition.workspace = true
++rust-version.workspace = true
++license.workspace = true
++publish.workspace = true
++
++[dependencies]
++palmhook-host.workspace = true
++anyhow.workspace = true
++
++[dev-dependencies]
++victory-loader.workspace = true
++
++[lints]
++workspace = true
+diff --git a/crates/victory-mods/src/lib.rs b/crates/victory-mods/src/lib.rs
+new file mode 100644
+index 0000000..a878d82
+--- /dev/null
++++ b/crates/victory-mods/src/lib.rs
+@@ -0,0 +1,85 @@
++//! VIctory-NVIDIA's adapter for the shared Palmhook mod host
++//! (<https://github.com/ifBars/palmhook>, crate `palmhook-host`), the same host
++//! ScarlettPort carries.
++//!
++//! Nothing here runs unless a launch has mods or sets `VICTORY_SCRIPT_HOOK`.
++//! Then, for a build with recorded hook sites whose bytes match, a detour on
++//! a frequently called native wrapper either records passive counters
++//! (`observe`) or runs companion DLLs once per game frame on a title script
++//! thread (`tick`). The runtime's other three points are the presenter
++//! (`victory-gpu/src/host/modlayer.rs`, through `palmhook-overlay-d3d12`),
++//! the input layer (`victory-hle/src/modules/gameinput.rs`, through
++//! [`palmhook_host::capture`]) and [`shutdown`] at exit.
++//!
++//! Each setting is read as `PALMHOOK_<NAME>` first, then `VICTORY_<NAME>`:
++//!
++//! | Variable | Meaning |
++//! | --- | --- |
++//! | `VICTORY_SCRIPT_HOOK` | `observe` or `tick`; unset ticks when there is a mod, `0` never hooks |
++//! | `VICTORY_MODS_DIR` | Mods folder; default `mods` beside `victory.exe` |
++//! | `VICTORY_COMPANION` | More companion DLLs, separated by `;` |
++//! | `VICTORY_SCRIPT_HOOK_LOG` | JSON receipt path, rewritten every 2 s and at exit |
++
++#[cfg(windows)]
++pub use palmhook_host::{CompanionSource, Mode, NativeContext, install, shutdown};
++pub use palmhook_host::{HostInfo, abi, sites};
++
++/// VIctory-NVIDIA, as version 3 companions see it.
++pub const HOST: HostInfo = HostInfo {
++    name: "VIctory-NVIDIA",
++    version: env!("CARGO_PKG_VERSION"),
++    env_prefix: "VICTORY_",
++    capabilities: abi::CAP_OVERLAY | abi::CAP_INPUT_CAPTURE | abi::CAP_DISPLAY_SIZE,
++};
++
++/// Install the hook a launch asks for ([`palmhook_host::install_from_env`]
++/// with [`HOST`]).
++///
++/// # Safety
++/// `base..base+size` is the mapped title image, imports bound, and no title
++/// code has run yet.
++#[cfg(windows)]
++pub unsafe fn install_from_env(
++    base: usize,
++    size: usize,
++    build_blake3: &str,
++) -> anyhow::Result<Option<Mode>> {
++    // SAFETY: per this function's contract.
++    unsafe { palmhook_host::install_from_env(&HOST, base, size, build_blake3) }
++}
++
++/// Without mods or a request, the title is left alone, and the settings go
++/// by `VICTORY_` names.
++#[cfg(all(test, windows))]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn without_mods_nothing_is_installed() {
++        let empty = std::env::temp_dir().join(format!("victory-empty-mods-{}", std::process::id()));
++        std::fs::create_dir_all(&empty).unwrap();
++        // SAFETY: this test alone reads these names in its process.
++        unsafe {
++            std::env::set_var("VICTORY_MODS_DIR", &empty);
++            for name in [
++                "PALMHOOK_SCRIPT_HOOK",
++                "PALMHOOK_MODS_DIR",
++                "PALMHOOK_COMPANION",
++                "VICTORY_COMPANION",
++                "VICTORY_SCRIPT_HOOK",
++            ] {
++                std::env::remove_var(name);
++            }
++        }
++        // SAFETY: returns before touching the image.
++        assert_eq!(unsafe { install_from_env(0, 0, "00") }.unwrap(), None);
++        // SAFETY: this test alone reads it.
++        unsafe { std::env::set_var("VICTORY_SCRIPT_HOOK", "bogus") };
++        let error = unsafe { install_from_env(0, 0, "00") }
++            .unwrap_err()
++            .to_string();
++        assert!(error.contains("VICTORY_SCRIPT_HOOK=bogus"), "{error}");
++        unsafe { std::env::remove_var("VICTORY_SCRIPT_HOOK") };
++        let _ = std::fs::remove_dir_all(empty);
++    }
++}
+diff --git a/crates/victory-mods/tests/real_image.rs b/crates/victory-mods/tests/real_image.rs
+new file mode 100644
+index 0000000..21669e0
+--- /dev/null
++++ b/crates/victory-mods/tests/real_image.rs
+@@ -0,0 +1,96 @@
++//! Maps the real title executable with VIctory-NVIDIA's loader, exactly as a
++//! launch does before title code runs (TLS redirect and all), then installs
++//! the hook and loads the real companion DLL against it. No title code runs:
++//! the image has no entry point, imports are not bound, and nothing calls
++//! the hooked wrapper. The companion must take ABI version 3, as the
++//! Palmhook companion does. Skipped unless `VICTORY_TEST_TITLE_EXE` and
++//! `VICTORY_TEST_COMPANION` are set; `VICTORY_TEST_IMAGES` picks the
++//! folder for the prepared image copy (default: the system temp folder).
++
++use std::path::PathBuf;
++
++use victory_mods::{CompanionSource, HOST, Mode, install, shutdown, sites};
++
++#[test]
++fn the_real_mapped_image_takes_the_hook_and_every_profiled_wrapper_verifies() {
++    let (Some(exe), Some(companion)) = (
++        std::env::var_os("VICTORY_TEST_TITLE_EXE").map(PathBuf::from),
++        std::env::var_os("VICTORY_TEST_COMPANION").map(PathBuf::from),
++    ) else {
++        eprintln!("VICTORY_TEST_TITLE_EXE or VICTORY_TEST_COMPANION not set; skipping");
++        return;
++    };
++    let images = std::env::var_os("VICTORY_TEST_IMAGES")
++        .map(PathBuf::from)
++        .unwrap_or_else(|| std::env::temp_dir().join("victory-real-image-test"));
++    let receipt = images.join(format!("companion-{}.json", std::process::id()));
++    // SAFETY: set before other threads exist in this test process.
++    unsafe {
++        std::env::set_var("VI_COMPANION_LOG", &receipt);
++        std::env::remove_var("VI_COMPANION_MODE");
++        std::env::remove_var("VI_COMPANION_MUTATION");
++    }
++
++    let original = std::fs::read(&exe).expect("title executable");
++    let prepared = victory_loader::prepare(&original).expect("prepare");
++    let blake3 = prepared.original_hash.to_hex();
++    let sites = sites::for_build(blake3.as_str()).expect("build has recorded hook sites");
++    let image = victory_loader::load(&prepared, &images).expect("map the image");
++    drop(original);
++    let (base, size) = (image.base(), image.info().size_of_image as usize);
++    eprintln!("mapped {} at {base:#x}, {size:#x} bytes", blake3);
++
++    // SAFETY: mapped, not bound, never executed.
++    let read = |rva: u32, len: usize| unsafe {
++        std::slice::from_raw_parts((base + rva as usize) as *const u8, len).to_vec()
++    };
++    assert_eq!(
++        read(sites.tick.rva, sites.tick.prologue.len()),
++        sites.tick.prologue
++    );
++    assert_eq!(
++        read(sites.timer.rva, sites.timer.prologue.len()),
++        sites.timer.prologue
++    );
++
++    // SAFETY: as above; nothing executes the image.
++    unsafe {
++        install(
++            &HOST,
++            base,
++            size,
++            sites,
++            Mode::Tick,
++            vec![CompanionSource::Dll(companion)],
++            None,
++        )
++    }
++    .expect("hook and companion install on the real image");
++
++    let patched = read(sites.tick.rva, 14);
++    assert_eq!(
++        &patched[..6],
++        &[0xFF, 0x25, 0, 0, 0, 0],
++        "absolute jump at the tick site"
++    );
++    let target = u64::from_le_bytes(patched[6..14].try_into().unwrap()) as usize;
++    assert!(
++        target < base || target >= base + size,
++        "jump leaves the image for the hook"
++    );
++    assert_eq!(
++        read(sites.timer.rva, sites.timer.prologue.len()),
++        sites.timer.prologue,
++        "timer untouched"
++    );
++
++    shutdown();
++    let json = std::fs::read_to_string(&receipt).expect("companion receipt");
++    let _ = std::fs::remove_file(&receipt);
++    eprintln!("{json}");
++    assert!(json.contains("\"verified_wrappers\":1191"), "{json}");
++    assert!(json.contains("\"failed_wrappers\":[]"), "{json}");
++    assert!(json.contains("\"ticks\":0"), "no tick ran: {json}");
++    // The Palmhook companion takes version 3 and records the runtime.
++    assert!(json.contains("\"name\":\"VIctory-NVIDIA\""), "{json}");
++}
