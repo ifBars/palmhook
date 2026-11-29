@@ -117,6 +117,10 @@ pub fn launcher_text(starts: &str) -> String {
     text
 }
 
+pub(crate) fn is_menu(path: &str) -> bool {
+    path.eq_ignore_ascii_case("mods/palmhook_menu.dll")
+}
+
 /// Works out what an install into the candidate's folder would do. Reads only.
 pub fn plan(
     candidate: &Candidate,
@@ -124,6 +128,7 @@ pub fn plan(
     found: Match<'_>,
     manifest: &Manifest,
     source: &str,
+    menu: Option<bool>,
 ) -> Result<Plan> {
     let dir = &candidate.dir;
     let (entry, beside) = match found {
@@ -162,7 +167,12 @@ pub fn plan(
             Origin::Asset(enabled.asset.to_string()),
         ));
     }
+    let install_menu =
+        menu.unwrap_or_else(|| old.as_ref().is_none_or(|record| record.install_menu));
     for entry in &manifest.mods {
+        if !install_menu && is_menu(&entry.install_as) {
+            continue;
+        }
         wanted.push((
             entry.install_as.clone(),
             Kind::Mod,
@@ -240,6 +250,7 @@ pub fn plan(
         palmhook: manifest.palmhook.clone(),
         installer: concat!("palmhook-setup ", env!("CARGO_PKG_VERSION")).to_string(),
         source: source.to_string(),
+        install_menu,
         runtime: RecordRuntime {
             runtime: entry.runtime.clone(),
             version: entry.version.clone(),
@@ -288,7 +299,7 @@ pub fn describe(plan: &Plan, out: &mut dyn Write) {
     for file in &plan.stale {
         let _ = writeln!(
             out,
-            "    {:<28} remove (no longer part of Palmhook)",
+            "    {:<28} remove (not selected for this install)",
             file.path
         );
     }
@@ -411,8 +422,10 @@ pub fn apply(plan: &Plan, source: &dyn Source, out: &mut dyn Write) -> Result<()
     }
     for file in &plan.stale {
         let target = local(dir, &file.path);
-        std::fs::remove_file(&target).map_err(|e| io("cannot remove", &target, e))?;
-        let _ = writeln!(out, "  Removed {} (no longer part of Palmhook)", file.path);
+        if target.is_file() && sha256_file(&target)? == file.sha256 {
+            std::fs::remove_file(&target).map_err(|e| io("cannot remove", &target, e))?;
+            let _ = writeln!(out, "  Removed {}", file.path);
+        }
     }
     write_record(dir, &plan.record)
 }

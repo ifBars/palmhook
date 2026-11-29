@@ -672,10 +672,10 @@ fn running_runtime_stops_the_install_until_it_is_closed() {
         ["D3D12/D3D12Core.dll", "scarlett.exe"]
     );
 
-    // At a console: asked to close it, then "try again", then the go-ahead.
+    // At a console: include the menu, retry after closing the runtime, then install.
     busy.interactive = true;
     busy.running_for = 1;
-    busy.input = "1\n1\n";
+    busy.input = "1\n1\n1\n";
     let (code, out, _) = busy.go(&["--from", s(release.path())]);
     assert_eq!(code, code::OK, "{out}");
     assert_eq!(tree(runtime.path()), INSTALLED);
@@ -695,8 +695,8 @@ fn asks_for_the_folder_and_for_the_go_ahead() {
     let mut at_console = Run::new(elsewhere.path());
     at_console.interactive = true;
 
-    // A wrong folder first, then the dragged (quoted) one, then "Install".
-    let input = format!("{}\n\"{}\"\n1\n", s(elsewhere.path()), s(runtime.path()));
+    // A wrong folder first, then the dragged (quoted) one, the menu and "Install".
+    let input = format!("{}\n\"{}\"\n1\n1\n", s(elsewhere.path()), s(runtime.path()));
     at_console.input = &input;
     let (code, out, _) = at_console.go(&["--from", s(release.path())]);
     assert_eq!(code, code::OK, "{out}");
@@ -708,7 +708,7 @@ fn asks_for_the_folder_and_for_the_go_ahead() {
     let other = scarlett_folder();
     let mut cancelling = Run::new(other.path());
     cancelling.interactive = true;
-    cancelling.input = "x\n2\n";
+    cancelling.input = "1\nx\n2\n";
     let (code, out, _) = cancelling.go(&["--from", s(release.path())]);
     assert_eq!(code, code::OK, "{out}");
     assert!(out.contains("Please type a number from 1 to 2."), "{out}");
@@ -833,6 +833,57 @@ fn installs_into_every_runtime_found_with_yes() {
         "{out}"
     );
     assert!(out.contains("  4) All of them\n  5) Cancel\n"), "{out}");
+}
+
+#[test]
+fn optional_menu_can_be_skipped_added_and_removed_without_affecting_other_mods() {
+    let runtime = scarlett_folder();
+    let lua = b"MZ Lua companion";
+    let release = release_folder(
+        "0.1.0",
+        &[(
+            runtime_entry("ScarlettPort", "scarlett.exe", ORIGINAL, Some(ENABLED)),
+            Some(ENABLED),
+        )],
+        &[("palmhook_menu.dll", MENU), ("palmhook_lua.dll", lua)],
+    );
+    runtime.file("mods/custom.dll", b"MZ custom");
+    let menu = runtime.path().join("mods/palmhook_menu.dll");
+    let mut console = Run::new(runtime.path());
+    console.interactive = true;
+    console.input = "2\n1\n";
+    let (result, out, _) = console.go(&["--from", s(release.path())]);
+    assert_eq!(result, code::OK, "{out}");
+    assert!(out.contains("Install the optional mod menu?"), "{out}");
+    assert!(!out.contains("Mod menu:        F4"), "{out}");
+    assert!(!menu.exists());
+
+    let unattended = Run::new(runtime.path());
+    for (flag, expected) in [
+        (None, false),
+        (Some("--with-menu"), true),
+        (Some("--no-menu"), false),
+    ] {
+        let mut args = vec!["--from", s(release.path()), "--yes"];
+        args.extend(flag);
+        let (result, out, _) = unattended.go(&args);
+        assert_eq!(result, code::OK, "{out}");
+        assert_eq!(menu.exists(), expected, "{out}");
+        assert_eq!(
+            std::fs::read(runtime.path().join("mods/palmhook_lua.dll")).unwrap(),
+            lua
+        );
+        assert_eq!(
+            std::fs::read(runtime.path().join("mods/custom.dll")).unwrap(),
+            b"MZ custom"
+        );
+    }
+
+    // A menu supplied by the player is outside the installer record.
+    runtime.file("mods/palmhook_menu.dll", b"MZ player menu");
+    let (result, out, _) = unattended.go(&["--from", s(release.path()), "--yes", "--no-menu"]);
+    assert_eq!(result, code::OK, "{out}");
+    assert_eq!(std::fs::read(menu).unwrap(), b"MZ player menu");
 }
 
 #[test]

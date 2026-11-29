@@ -6,7 +6,10 @@ Setup matches the original executable's name and SHA-256 against `runtimes.json`
 
 Start with `Play with Palmhook.cmd` or follow the instructions printed by setup. The original executable, game files and runtime cache stay in place.
 
+Setup asks whether to include the mod menu. Skip it to install the runtime support and the bundled Lua companion for your own mods. Setup saves your choice for later updates and repairs. For an unattended install, use `--no-menu` to skip it or `--with-menu` to add it. Skipping a previously installed menu removes the unchanged copy that setup owns.
+
 ```powershell
+.\palmhook-setup.exe --yes --no-menu "<runtime folder>"
 .\palmhook-setup.exe --status "<runtime folder>"
 .\palmhook-setup.exe --uninstall "<runtime folder>"
 .\palmhook-setup.exe --request "<original runtime exe>"

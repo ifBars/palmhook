@@ -13,6 +13,10 @@ use crate::error::{Error, Result, io};
 pub const FILE_NAME: &str = "palmhook-install.json";
 pub const SCHEMA: u32 = 1;
 
+fn default_install_menu() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -59,6 +63,9 @@ pub struct Record {
     pub installer: String,
     /// Where the files came from: a URL or a folder.
     pub source: String,
+    /// Menu choice to use on later updates. Older records always included it.
+    #[serde(default = "default_install_menu")]
+    pub install_menu: bool,
     pub runtime: RecordRuntime,
     /// True when the installer made the `mods` folder, so uninstall may remove
     /// it once it is empty.

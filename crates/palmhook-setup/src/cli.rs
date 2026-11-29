@@ -28,7 +28,8 @@ Usage:
   palmhook-setup.exe. Running it again updates or repairs.
 
   It adds a Palmhook-enabled copy of the runtime's exe beside the original
-  (for example scarlett-palmhook.exe), a mods folder with the mod menu, and
+  (for example scarlett-palmhook.exe), a mods folder with the bundled Lua
+  companion and optional mod menu, and
   \"Play with Palmhook.cmd\". The original exe, the game files and the
   runtime's caches are never changed, and the game is never started.
 
@@ -37,6 +38,8 @@ Options:
                     If runtimes.json is beside setup, it is used by default.
   --yes, -y         Ask nothing; act on every runtime found
   --dry-run         Show what would be done and change nothing
+  --no-menu         Skip the bundled mod menu
+  --with-menu       Include the bundled mod menu
   --status          Show what is installed and whether it is intact
   --uninstall       Remove what palmhook-setup installed; your own mods stay
   --request         Show the filled-in link to ask for support for a runtime
@@ -87,6 +90,7 @@ pub struct Options {
     pub mode: Mode,
     pub yes: bool,
     pub dry_run: bool,
+    pub menu: Option<bool>,
     pub no_pause: bool,
     pub from: Option<PathBuf>,
     pub url: Option<String>,
@@ -98,6 +102,7 @@ pub fn parse(args: &[String]) -> Result<Options> {
         mode: Mode::Install,
         yes: false,
         dry_run: false,
+        menu: None,
         no_pause: false,
         from: None,
         url: None,
@@ -114,6 +119,16 @@ pub fn parse(args: &[String]) -> Result<Options> {
         match arg.as_str() {
             "--yes" | "-y" => options.yes = true,
             "--dry-run" => options.dry_run = true,
+            "--no-menu" | "--with-menu" => {
+                let install_menu = arg == "--with-menu";
+                if options
+                    .menu
+                    .is_some_and(|previous| previous != install_menu)
+                {
+                    return Err(Error::usage("Use --no-menu or --with-menu, not both."));
+                }
+                options.menu = Some(install_menu);
+            }
             "--no-pause" => options.no_pause = true,
             "--from" => options.from = Some(detect::clean_path(&value("--from <folder>")?)),
             "--url" => options.url = Some(value("--url <address>")?),
@@ -157,6 +172,11 @@ pub fn parse(args: &[String]) -> Result<Options> {
     }
     if options.from.is_some() && options.url.is_some() {
         return Err(Error::usage("Use --from or --url, not both."));
+    }
+    if options.menu.is_some() && options.mode != Mode::Install {
+        return Err(Error::usage(
+            "--no-menu and --with-menu apply only to installation.",
+        ));
     }
     Ok(options)
 }
@@ -394,12 +414,48 @@ fn install_one(
         refuse_unknown(ctx, options, Some(manifest), candidate, &sha256);
         return Ok(code::UNKNOWN_RUNTIME);
     };
-    let plan = install::plan(candidate, &sha256, found, manifest, &source.describe())?;
-    let label = plan.entry.label();
+    let entry = match found {
+        crate::manifest::Match::Original(entry) | crate::manifest::Match::Enabled(entry) => entry,
+    };
+    let label = entry.label();
     say!(ctx, "  This is {label} (SHA-256 {}).", &sha256[..16]);
-    if !plan.entry.status.is_empty() {
-        say!(ctx, "  Palmhook on this runtime: {}.", plan.entry.status);
+    if !entry.status.is_empty() {
+        say!(ctx, "  Palmhook on this runtime: {}.", entry.status);
     }
+    let mut menu = options.menu;
+    if menu.is_none()
+        && ctx.interactive
+        && !options.yes
+        && !options.dry_run
+        && manifest
+            .mods
+            .iter()
+            .any(|m| install::is_menu(&m.install_as))
+    {
+        let choices = [
+            "Include the mod menu".to_string(),
+            "Skip the mod menu".to_string(),
+            "Keep the saved choice (include it on a new install)".to_string(),
+            "Cancel".to_string(),
+        ];
+        menu = match choose(ctx, "Install the optional mod menu?", &choices) {
+            Some(0) => Some(true),
+            Some(1) => Some(false),
+            Some(2) => None,
+            _ => {
+                say!(ctx, "  Cancelled. Nothing was changed.");
+                return Ok(code::OK);
+            }
+        };
+    }
+    let plan = install::plan(
+        candidate,
+        &sha256,
+        found,
+        manifest,
+        &source.describe(),
+        menu,
+    )?;
     if !plan.beside {
         say!(
             ctx,
@@ -456,7 +512,7 @@ fn install_one(
         "    Mods folder:     {}",
         plan.dir.join(MODS_DIR).display()
     );
-    if manifest.mods.iter().any(|m| m.name == "palmhook-menu") {
+    if plan.items.iter().any(|item| install::is_menu(&item.path)) {
         say!(
             ctx,
             "    Mod menu:        F4 in game, or RB + X on a controller"

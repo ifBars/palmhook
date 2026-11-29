@@ -20,7 +20,7 @@ There are no screenshots here. The project publishes no game images, by policy.
 
 You need a legally owned copy of the game and a working install of a supported runtime. Palmhook does not provide either.
 
-The Windows installer matches the runtime executable by SHA-256. It installs the matching Palmhook build beside it, adds the bundled mods and writes a `Play with Palmhook.cmd` launcher. During local testing, run the installer from your assembled release folder. For example, in PowerShell:
+The Windows installer matches the runtime executable by SHA-256. It installs the matching Palmhook build beside it, adds Lua support, and writes a `Play with Palmhook.cmd` launcher. Setup lets you choose whether to include the mod menu. During local testing, run the installer from your assembled release folder. For example, in PowerShell:
 
 ```powershell
 .\palmhook-setup.exe --from . --dry-run "C:\Games\ScarlettPort"
