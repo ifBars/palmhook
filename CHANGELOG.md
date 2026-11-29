@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
+
+More natives, typed pointer outputs, names for natives the scripts only call by hash, and a diagnostic for weapon giving in the mod menu. Download the Windows ZIP for your runtime and run `palmhook-setup.exe` as for 0.1.0 ([setup guide](https://github.com/ifBars/palmhook/blob/v0.1.1/installer/README.md)).
+
+### SDK (`palmhook`)
+
+- Added 239 natives for Xbox 1.0.2.1, bringing the profiled total to 1,430. The generator uses GTA V as a second source alongside RDR2, takes string arguments as joaat hashes, and uses how each wrapper reads its arguments to settle layouts the databases leave open.
+- The native explorer shows a probable name for 105 natives the scripts call only by hash, and the proven start of the name (such as `GET_PED_`) for 1,874. Both come from the wrapper order, how each wrapper reads its arguments, and the scripts' calls, through `tools/infer_native_names.py`. On known names it recovers 97% of hidden ones.
+- Added typed pointer outputs in Rust and Lua, including `GET_MODEL_DIMENSIONS`. Handle arguments passed by reference now support calls such as `DELETE_PED` and `REMOVE_BLIP`.
 
 ### Lua
 
@@ -9,6 +17,10 @@
 - `require` loads other Lua files of the same mod, from folders and ZIPs. Editing any of them reloads the mod. Error locations now name the mod and file, such as `my-mod/mod.lua:3:`.
 - `templates/lua-mod`: a starter mod with type definitions for the Lua language server, generated from the native catalog, so editors complete and check `vi`, `vec3` and every native.
 - The self-test has 23 checks, adding `vec3` and the codecs. It has run against the stand-in game only.
+
+### Mod menu
+
+- Give weapon now records in its receipt whether you own the weapon before and after the give, what is in your hands, and the best weapon, and equips the weapon when you own it. Giving weapons still has no confirmed in-game effect; these lines show where it stops.
 
 ## 0.1.0
 
