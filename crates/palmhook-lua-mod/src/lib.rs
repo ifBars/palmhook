@@ -8,6 +8,9 @@
 //!
 //! `docs/lua.md` is the guide and the `vi` reference.
 
+#[cfg(all(windows, target_env = "msvc", panic = "abort"))]
+compile_error!("the Lua companion requires panic = \"unwind\" on Windows MSVC");
+
 mod api;
 mod engine;
 mod overlay;

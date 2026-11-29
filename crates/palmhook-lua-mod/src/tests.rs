@@ -1928,6 +1928,36 @@ mod abi_host {
     }
 }
 
+type InitV3 = unsafe extern "C" fn(*const abi::HostV3) -> *const abi::CompanionV1;
+
+fn companion_under_test() -> InitV3 {
+    #[cfg(windows)]
+    if let Some(path) = std::env::var_os("PALMHOOK_TEST_RELEASE_DLL") {
+        use std::os::windows::ffi::OsStrExt;
+
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn LoadLibraryW(path: *const u16) -> *mut std::ffi::c_void;
+            fn GetProcAddress(module: *mut std::ffi::c_void, symbol: *const u8) -> Option<InitV3>;
+        }
+
+        let full_path = Path::new(&path).canonicalize().unwrap();
+        let wide: Vec<_> = full_path.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: the UTF-16 path is terminated. The DLL stays loaded for the test process.
+        let module = unsafe { LoadLibraryW(wide.as_ptr()) };
+        assert!(
+            !module.is_null(),
+            "{full_path:?}: {}",
+            std::io::Error::last_os_error()
+        );
+        // SAFETY: this symbol has the documented Palmhook companion signature.
+        return unsafe { GetProcAddress(module, c"vi_companion_init_v3".as_ptr().cast()) }
+            .expect("the release DLL must export vi_companion_init_v3");
+    }
+
+    crate::vi_companion_init_v3
+}
+
 #[test]
 fn the_exported_companion_loads_and_runs_lua_mods() {
     let dir = TempDir::new("abi");
@@ -1936,7 +1966,16 @@ fn the_exported_companion_loads_and_runs_lua_mods() {
     write_mod(
         &mods,
         "probe",
-        r#"return function(vi)
+        r#"local ticks = 0
+        return function(vi)
+            ticks = ticks + 1
+            if ticks == 1 then vi.invoke("NOT_A_NATIVE") end
+            local ok, detail = pcall(function()
+                local invoked, message = pcall(vi.invoke, "NOT_A_NATIVE")
+                assert(not invoked and message == "unknown native NOT_A_NATIVE", message)
+                error("caught Lua error", 0)
+            end)
+            assert(not ok and detail == "caught Lua error", detail)
             local width, height = vi.display_size()
             vi.log(string.format("%s %s on %s %s, %dx%d, ped=%s, natives=%s, capture=%s",
                 vi.mod.id, tostring(vi.mutation), vi.host.name, vi.host.version, width, height,
@@ -1955,11 +1994,11 @@ fn the_exported_companion_loads_and_runs_lua_mods() {
     }
 
     // SAFETY: a host record that lives for the process, as the ABI asks.
-    let api = unsafe { crate::vi_companion_init_v3(abi_host::record()) };
+    let api = unsafe { companion_under_test()(abi_host::record()) };
     assert!(!api.is_null());
     let api = unsafe { &*api };
     assert_eq!(api.version, 3);
-    for sequence in 1..=3 {
+    for sequence in 1..=4 {
         let tick = abi::TickV1 {
             size: 24,
             game_timer: sequence as u32 * 33,
@@ -1986,10 +2025,11 @@ fn the_exported_companion_loads_and_runs_lua_mods() {
         3,
         "{log:#?}"
     );
+    assert!(has("unknown native NOT_A_NATIVE"), "{log:#?}");
     assert!(has("palmhook-lua: stopped"));
 
-    // One upload for three identical frames, then the helper hides all four
-    // layers at shutdown.
+    // One upload for three identical frames after the failed tick, then the
+    // helper hides all four layers at shutdown.
     let submits = abi_host::SUBMITS.lock().unwrap().clone();
     assert_eq!(submits[0], (LAYER, 2 * 16 + 8, 24, 10, 20));
     assert_eq!(submits.len(), 5);
@@ -2005,6 +2045,7 @@ fn the_exported_companion_loads_and_runs_lua_mods() {
     assert_eq!(events[1]["event"], "loaded");
     let last = events.last().unwrap();
     assert_eq!(last["event"], "shutdown");
-    assert_eq!(last["mods"][0]["ticks"], 3);
+    assert_eq!(last["mods"][0]["ticks"], 4);
+    assert_eq!(last["mods"][0]["errors"], 1);
     assert_eq!(last["mods"][0]["state"], "running");
 }

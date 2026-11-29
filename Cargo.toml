@@ -26,7 +26,8 @@ rust-version = "1.88"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/ifBars/palmhook"
 
-# Companions must not unwind across the C ABI.
+# Vendored Lua uses longjmp across C-unwind frames on Windows MSVC.
+# Companion exports catch Rust panics from mod code at the host boundary.
 [profile.release]
-panic = "abort"
+panic = "unwind"
 debug = "line-tables-only"

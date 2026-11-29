@@ -607,8 +607,8 @@ pub unsafe fn init_v3(
 
 /// Export a [`Mod`] as a companion DLL: `export_mod!("my-mod", MyMod::new())`.
 ///
-/// The crate must be a `cdylib`. Build it with `panic = "abort"` in the
-/// release profile as well; the helper also catches panics at each call.
+/// The crate must be a `cdylib`. With unwinding enabled, the helper catches
+/// panics from the constructor, tick and shutdown before returning to the host.
 #[macro_export]
 macro_rules! export_mod {
     ($name:expr, $make:expr) => {

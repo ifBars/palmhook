@@ -48,6 +48,13 @@ jobs:
       # the overlay test uses the WARP software device.
       - name: Test
         run: cargo test --workspace --locked
+      - name: Test Lua errors through the release companion DLL
+        shell: pwsh
+        run: |
+          cargo build --locked --release -p palmhook-lua-mod
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PALMHOOK_TEST_RELEASE_DLL = (Resolve-Path target/release/palmhook_lua.dll).Path
+          cargo test --locked -p palmhook-lua-mod the_exported_companion_loads_and_runs_lua_mods
 
   website:
     name: Website build and publish check

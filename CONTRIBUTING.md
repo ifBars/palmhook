@@ -60,7 +60,7 @@ Include the check output in the pull request.
 
 - `cargo fmt` with the repository's `rustfmt.toml`, and `cargo clippy -- -D warnings` clean.
 - `unsafe` blocks carry a `// SAFETY:` comment. The host crates deny `unsafe_op_in_unsafe_fn`.
-- Nothing may panic across the C ABI. Exports catch unwinds; release builds use `panic = "abort"`.
+- Companion exports catch panics from mod code before control returns to the runtime. The workspace release profile enables unwinding for Lua's error handling on Windows.
 - Hot paths stay cheap: the game runs at low frame rates, and a closed menu or an idle mod should cost close to nothing. Say what your change costs per frame if it touches a tick, a present or input.
 - Documentation: plain, short sentences in the present tense. Claim only what you have evidence for, and say what kind of evidence (unit test, emulator, real image, in game).
 
