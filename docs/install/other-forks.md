@@ -119,7 +119,7 @@ Before patching, the host also compares the bytes at its two hook sites with the
 5. For D3D12, use the WARP readback test in the adapter as a reference. For another renderer, verify that it composites and clears a test overlay.
 6. If you use the shared host, start with `<PREFIX>SCRIPT_HOOK=observe` and check the hook receipt. For the mod checks, enable normal ticking and leave `VI_COMPANION_MUTATION` unset.
 
-7. Install the [Lua self-test](../lua.md) and set `PALMHOOK_LUA_LOG` to a fresh file. On the supported game build with the full host, expect `SELFTEST DONE 21/21`. Confirm the text appears in the game window when the host supports overlays. Open the menu with F4 and check that captured keys stay out of the game.
+7. Install the [Lua self-test](../lua.md) and set `PALMHOOK_LUA_LOG` to a fresh file. On the supported game build with the full host, expect `SELFTEST DONE 23/23`. Confirm the text appears in the game window when the host supports overlays. Open the menu with F4 and check that captured keys stay out of the game.
 
 ## Package a private or independent runtime
 

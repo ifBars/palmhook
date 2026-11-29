@@ -16,10 +16,11 @@ local function entity_rows(vi)
             or "Heading unavailable",
     }
     if vi.get_entity_coords then
-        local x, y, z = vi.get_entity_coords(entity)
-        rows[#rows + 1] = string.format("Position   %.2f / %.2f / %.2f", x, y, z)
+        local position = vi.get_entity_coords(entity)
+        rows[#rows + 1] =
+            string.format("Position   %.2f / %.2f / %.2f", position.x, position.y, position.z)
         if vi.get_screen_coord_from_world_coord then
-            local sx, sy = vi.get_screen_coord_from_world_coord(x, y, z)
+            local sx, sy = vi.get_screen_coord_from_world_coord(position)
             rows[#rows + 1] = sx and string.format("Screen point   %.3f / %.3f", sx, sy)
                 or "Screen point unavailable"
         end

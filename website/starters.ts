@@ -8,7 +8,8 @@ export const starters = [
     'Cargo.toml': 'starters/rust/Cargo.toml', 'src/lib.rs': '../templates/hello-mod/src/lib.rs',
   } },
   { id: 'lua', name: 'Lua', files: {
-    'mod.json': '../examples/lua/hello/mod.json', 'mod.lua': '../examples/lua/hello/mod.lua',
+    'mod.json': '../templates/lua-mod/my-lua-mod/mod.json', 'mod.lua': '../templates/lua-mod/my-lua-mod/mod.lua',
+    'lib/distance.lua': '../templates/lua-mod/my-lua-mod/lib/distance.lua',
   } },
 ] as const;
 
@@ -21,7 +22,7 @@ export async function writeStarterBundles(dist: string) {
       files['mod.json'] = strToU8(JSON.stringify(manifest, null, 2) + '\n');
       files['README.md'] = strToU8(`# Rust Starter\n\nInstall [${starter.tool}](${starter.install}). Extract this ZIP into a folder beside your Palmhook source checkout (named \`palmhook\`). Run \`${starter.command}\` in the extracted folder. Copy \`target/release/hello_mod.dll\` into your runtime's \`mods\` folder.\n`);
     } else {
-      files['README.md'] = strToU8('# Lua Starter\n\nExtract this ZIP into a folder named `hello` under `mods/lua`. With `palmhook_lua.dll` installed in `mods`, the script logs your position and draws it on screen. See `docs/lua.md` in the Palmhook repository.\n');
+      files['README.md'] = strToU8('# Lua Starter\n\nExtract this ZIP into a folder named `my-lua-mod` under `mods/lua`. With `palmhook_lua.dll` installed in `mods`, press F5 to save your position; the script then shows your distance from it. For editor completion of every native, use `templates/lua-mod` from the Palmhook repository: https://github.com/ifBars/palmhook/tree/main/templates/lua-mod. The API is in `docs/lua.md` there.\n');
     }
     for (const [destination, source] of Object.entries(starter.files)) {
       files[destination] = new Uint8Array(await Bun.file(join(root, source)).arrayBuffer());

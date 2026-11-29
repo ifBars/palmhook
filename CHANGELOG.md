@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Lua
+
+- `vec3`: positions and directions are one value with `x`, `y` and `z`, arithmetic, and methods such as `distance` and `normalized`. Natives take and return `vec3` instead of three numbers. This changes existing scripts: `local x, y, z = GET_ENTITY_COORDS(ped)` becomes `local p = GET_ENTITY_COORDS(ped)`.
+- `json` and `msgpack` libraries, with `json.null` and `json.array`.
+- `require` loads other Lua files of the same mod, from folders and ZIPs. Editing any of them reloads the mod. Error locations now name the mod and file, such as `my-mod/mod.lua:3:`.
+- `templates/lua-mod`: a starter mod with type definitions for the Lua language server, generated from the native catalog, so editors complete and check `vi`, `vec3` and every native.
+- The self-test has 23 checks, adding `vec3` and the codecs. It has run against the stand-in game only.
+
 ## 0.1.0
 
 The first public release of Palmhook, a modding kit for VIctory and compatible runtimes. Download the Windows ZIP for your runtime, extract it, and drag your existing runtime executable onto `palmhook-setup.exe`. See the [setup guide](https://github.com/ifBars/palmhook/blob/v0.1.0/installer/README.md).

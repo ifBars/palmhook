@@ -113,7 +113,7 @@ const index = chrome(await Bun.file(join(source, "index.html")).text(), "home")
           <div class="terminal-body">
             ${id === "rust" ? `<p>Extract the ZIP into a folder beside your Palmhook source checkout (named <code>palmhook</code>). Run this command in the extracted folder.</p>
             <p class="command"><span aria-hidden="true">$</span> <code id="run-${id}">${escape(starter.command)}</code><button type="button" class="copy" data-copy="run-${id}" hidden>Copy command</button></p>`
-            : "<p>Extract the ZIP into <code>mods/lua/hello</code> with <code>palmhook_lua.dll</code> in <code>mods</code>.</p>"}
+            : "<p>Extract the ZIP into <code>mods/lua/my-lua-mod</code> with <code>palmhook_lua.dll</code> in <code>mods</code>. For editor completion, start from <a href='https://github.com/ifBars/palmhook/tree/main/templates/lua-mod'>templates/lua-mod</a>.</p>"}
             <a class="button primary" href="downloads/${id}-starter.zip" download>Download ${name} starter <span aria-hidden="true">↓</span></a>
           </div>
         </section>`;

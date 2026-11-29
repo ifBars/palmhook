@@ -2,7 +2,15 @@
 
 Palmhook runs Lua 5.4 mods through the `palmhook_lua.dll` companion. The companion loads from the runtime's `mods` folder and runs each mod in a separate Lua state on the game's script thread. Native and overlay availability depend on the runtime adapter.
 
-The [self-test](../examples/lua/selftest) passed 21 checks in Story on ScarlettPort 0.5.7 and VIctory-NVIDIA v2026.11.28.01. Both used the Windows release DLL on an RTX 3060 Ti. The script read player coordinates, health, model and the game timer, caught an ordinary Lua error and drew its result on screen. Both runs had changes disabled, and the host refused the health write. Of the 1,191 verified wrappers, 488 were callable in that mode.
+An earlier, 21-check version of the [self-test](../examples/lua/selftest) passed in Story on ScarlettPort 0.5.7 and VIctory-NVIDIA v2026.11.28.01. Both used the Windows release DLL on an RTX 3060 Ti. The script read player coordinates, health, model and the game timer, caught an ordinary Lua error and drew its result on screen. Both runs had changes disabled, and the host refused the health write. Of the 1,191 verified wrappers, 488 were callable in that mode. That version predates `vec3`, `json`, `msgpack` and `require`. The current self-test has 23 checks and so far has run only against the stand-in game in the host's tests.
+
+## Start a mod
+
+Copy [`templates/lua-mod`](../templates/lua-mod) somewhere outside the game folder and open it in VS Code with the [Lua extension](https://marketplace.visualstudio.com/items?itemName=sumneko.lua) (LuaLS). Its `.luarc.json` loads `types/palmhook.lua`, which describes `vi`, `vec3`, `json`, `msgpack` and every catalogued native. The editor then completes native names, shows each native's parameters and result, and flags a wrong argument type, a wrong argument count, a misspelt field or a library the sandbox does not provide.
+
+Rename `my-lua-mod` and change the `id` in its `mod.json`, then copy that folder (not the whole template) into `mods\lua\`. Any editor that uses LuaLS reads the same `.luarc.json`.
+
+`types/palmhook.lua` is generated from the native catalog. Get it again from the repository when you update Palmhook.
 
 ## Install a Lua mod
 
@@ -27,6 +35,57 @@ return function(vi)
 end
 ```
 
+## Positions: `vec3`
+
+Natives take and return positions and directions as `vec3` values. Make one with `vec3(x, y, z)`.
+
+```lua
+local here = vi.natives.GET_ENTITY_COORDS(ped)       -- a vec3
+local ahead = here + vec3(0, 5, 0)
+vi.log(tostring(here) .. " is " .. here:distance(ahead) .. " m away")
+vi.natives.SET_ENTITY_COORDS(ped, ahead)              -- needs VI_COMPANION_MUTATION=1
+```
+
+| Part | What it does |
+| --- | --- |
+| `v.x`, `v.y`, `v.z` | The components. A `vec3` never changes; arithmetic and methods return new values. |
+| `a + b`, `a - b`, `-a` | Component-wise sum, difference and negation. |
+| `v * n`, `n * v`, `v / n` | Scale by a number. `a * b` and `a / b` work component by component. |
+| `a == b` | True when all three components are equal. |
+| `v:length()`, `v:length_squared()` | Length, and its square for cheaper comparisons. |
+| `v:normalized()` | Length 1 in the same direction, or a zero vector. |
+| `a:dot(b)`, `a:cross(b)` | Dot and cross products. |
+| `a:distance(b)`, `a:distance_2d(b)` | Distance, and distance ignoring height. |
+| `a:lerp(b, t)` | The point `t` of the way from `a` to `b`. |
+| `v:unpack()` | `x, y, z` as three numbers. |
+| `tostring(v)` | Text such as `vec3(1.5, -2, 30.25)`. |
+
+`GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD` returns the ground height and its normal as a `vec3`. Screen projection still returns two numbers, `x, y`, or `nil, nil` off screen.
+
+## Several files
+
+A mod can split its code across files. `require("lib.util")` runs `lib/util.lua`, or `lib/util/init.lua`, from the same mod once and returns what that file returned. Later calls return the same value. Errors name the file and line, such as `my-mod/lib/util.lua:5: boom`. `require` cannot reach files outside the mod or Lua's standard modules.
+
+A mod holds at most 64 Lua files and 1 MiB of Lua in all, with each file at most 128 KiB. In a folder, the host looks four folder levels deep and skips hidden folders. Editing any of the mod's Lua files reloads it.
+
+## Saving data: `json` and `msgpack`
+
+`json.encode(value)` and `json.decode(text)` convert between Lua values and JSON. `msgpack.encode` and `msgpack.decode` do the same with MessagePack, a compact binary form that also keeps number keys and binary strings.
+
+```lua
+local text = json.encode({ spot = here, visits = 3 })  -- {"spot":{"x":..,"y":..,"z":..},"visits":3}
+local back = json.decode(text)
+```
+
+- A table whose keys are 1, 2, 3 and so on is an array. A few missing entries become `null`. Any other table is an object, with its keys sorted, so the same table always gives the same text.
+- An empty table is an object. Use `json.array()` or `json.array(t)` for an empty array. Arrays from `decode` keep that mark, so they encode as arrays again.
+- `json.null` stands for null. Decoded nulls are `json.null`, not `nil`, so they keep their place in arrays.
+- A `vec3` encodes as an object with `x`, `y` and `z`. Functions, entities and tables that contain themselves raise an error.
+- `json.encode(value, { pretty = true })` indents the output.
+- Encoded output is limited to 4 MiB, and nesting to 128 levels.
+
+Mods cannot write files yet. Use the codecs to build text for `vi.log` or to pass data between parts of a mod.
+
 ## Natives on `vi`
 
 A native function is present only when the active backend supports it on this build. In game, call it by catalog name through `vi.natives.GET_ENTITY_COORDS(ped)`, by lowercase name through `vi.get_entity_coords(ped)`, or through `vi.invoke(name_or_hash, ...)`. Use `vi.signature(name)` for the Lua signature. Call natives from a tick or timer callback.
@@ -39,11 +98,11 @@ The terminal preview exposes the subset below using demo data. There, `vi.entity
 | --- | --- |
 | `vi.does_entity_exist(entity)` | Boolean |
 | `vi.get_entity_model(entity)` | Model hash |
-| `vi.get_entity_coords(entity)` | `x, y, z` |
+| `vi.get_entity_coords(entity)` | `vec3` |
 | `vi.get_entity_heading(entity)` | Heading in degrees |
 | `vi.get_game_timer()` | Raw 32-bit timer that can wrap |
 | `vi.get_perschar_outfit(character)` | Outfit ID |
-| `vi.get_screen_coord_from_world_coord(x, y, z)` | `x, y` on success, or `nil, nil` |
+| `vi.get_screen_coord_from_world_coord(position)` | `x, y` on success, or `nil, nil` |
 | `vi.log(text)` | Writes to the mod's log |
 
 The site's native explorer shows each native's hash, wrapper layout and verification evidence.
@@ -83,7 +142,7 @@ The [Inspector Menu](../examples/inspector-menu/README.md) example builds on thi
 
 ## Limits
 
-Each mod gets 4 MiB of Lua memory. The host provides the `table`, `string`, `math` and `utf8` libraries, with file loading, console output and garbage collector controls removed. `pcall` returns ordinary errors to the script. Instruction and time budget failures end the callback.
+Each mod gets 4 MiB of Lua memory. The host provides the `table`, `string`, `math` and `utf8` libraries, `vec3`, `json`, `msgpack` and `require`, with file loading, console output and garbage collector controls removed. `pcall` returns ordinary errors to the script. Instruction and time budget failures end the callback.
 
 In game, each mod gets a default budget of 1 million instructions and 20 ms per tick, with separate limits on native calls, log lines and overlay text. The Lua host disables a mod after five consecutive callback errors. Editing its entry file or package triggers a reload.
 

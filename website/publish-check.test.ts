@@ -66,7 +66,7 @@ describe.skipIf(!built)("published site", () => {
     const result = Bun.spawnSync(["tar", "-xOf", join(downloads, "lua-starter.zip"), "mod.json"]);
     expect(result.exitCode).toBe(0);
     const manifest = JSON.parse(result.stdout.toString());
-    expect(manifest).toMatchObject({ schema: 1, id: "hello", language: "lua", kind: "script", entry: "mod.lua" });
+    expect(manifest).toMatchObject({ schema: 1, id: "my-lua-mod", language: "lua", kind: "script", entry: "mod.lua" });
   });
 
   test("the native explorer ships all public identifiers and keeps local evidence private", () => {

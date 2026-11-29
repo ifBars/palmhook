@@ -12,6 +12,8 @@
 compile_error!("the Lua companion requires panic = \"unwind\" on Windows MSVC");
 
 mod api;
+#[cfg(test)]
+mod definitions;
 mod engine;
 mod overlay;
 mod receipt;

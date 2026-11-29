@@ -9,6 +9,8 @@ Copy each mod folder you want into `mods\lua\`. The companion DLL goes directly 
 | `speedometer` | Shows the speed of the vehicle the player is in | No |
 | `selftest` | Checks the Lua host against the running game and logs `SELFTEST` lines | Only with `VI_COMPANION_MUTATION=1`: it writes the player's health back unchanged |
 
-The host's tests run every example against a stand-in for the game. To run the self-test in game, install the `selftest` folder and set `PALMHOOK_LUA_LOG` to a fresh file. It waits for the player ped and logs each check. On a runtime that exposes the tested natives, the expected summary is `SELFTEST DONE 21/21`. Check the game window separately for the summary overlay.
+The host's tests run every example against a stand-in for the game. To run the self-test in game, install the `selftest` folder and set `PALMHOOK_LUA_LOG` to a fresh file. It waits for the player ped and logs each check. On a runtime that exposes the tested natives, the expected summary is `SELFTEST DONE 23/23`. Check the game window separately for the summary overlay.
+
+To start your own mod with editor completion, copy [`templates/lua-mod`](../../templates/lua-mod) instead.
 
 [`examples/inspector-menu`](../inspector-menu/README.md) is a menu example that runs both in the terminal preview and in game.

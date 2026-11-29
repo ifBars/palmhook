@@ -12,7 +12,7 @@ Palmhook is an open-source modding kit for VIctory and compatible runtimes such 
 
 Palmhook verified 1,191 native wrappers through static analysis, emulation, and checks on the mapped game image. The SDK includes 278 hand-written layouts and 913 generated layouts. See the [native reference](docs/natives.md) for compatibility details and the scope of those checks.
 
-The Windows Lua companion passed its 21-check self-test in Story on both runtimes. The script read live player data, handled errors and drew its result alongside the mod menu. See the [Lua guide](docs/lua.md).
+The Windows Lua companion passed its earlier 21-check self-test in Story on both runtimes. The script read live player data, handled errors and drew its result alongside the mod menu. See the [Lua guide](docs/lua.md).
 
 There are no screenshots here. The project publishes no game images, by policy.
 
@@ -38,7 +38,7 @@ Mods change the game only when the launch sets `VI_COMPANION_MUTATION=1`. Withou
 
 ## Write a mod
 
-For a Lua mod, start with the [hello example](examples/lua/hello). Install `mods/palmhook_lua.dll`, then copy the example folder to `mods/lua/hello`. The companion runs the script on game ticks. See the [Lua guide](docs/lua.md) for the package format and available calls.
+For a Lua mod, start from the [Lua template](templates/lua-mod), which sets up editor completion for every native, or the [hello example](examples/lua/hello). Install `mods/palmhook_lua.dll`, then copy the example folder to `mods/lua/hello`. The companion runs the script on game ticks. See the [Lua guide](docs/lua.md) for the package format and available calls.
 
 For a Rust mod, build a Windows DLL. The SDK exports its entry points for you.
 

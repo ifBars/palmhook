@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     error::Error,
     fmt,
     io::{Cursor, Read, Seek},
@@ -14,6 +14,11 @@ const MAX_PACKAGE: usize = 24 * 1024 * 1024;
 const MAX_SCRIPT: usize = 128 * 1024;
 const MAX_MANIFEST: usize = 16 * 1024;
 const MAX_ENABLED: usize = 32;
+/// Lua files one mod may hold, and their total size.
+const MAX_MODULES: usize = 64;
+const MAX_MODULE_BYTES: usize = 1024 * 1024;
+/// Folder levels searched for Lua files below a loose mod's folder.
+const MAX_FOLDER_DEPTH: usize = 4;
 
 #[derive(Debug)]
 pub struct BundleError(String);
@@ -53,7 +58,13 @@ struct Manifest {
 pub struct LuaSource {
     pub id: String,
     pub version: String,
+    /// The entry file's path inside the mod, such as `mod.lua`.
+    pub entry: String,
+    /// The entry file's text.
     pub source: String,
+    /// Every Lua file in the mod by its `/`-separated path, the entry file
+    /// included. `require` loads from here.
+    pub modules: BTreeMap<String, String>,
 }
 
 pub struct ModBundle {
@@ -103,8 +114,8 @@ impl ModBundle {
                 skipped.push(format!("{} ({})", manifest.id, manifest.language));
                 continue;
             }
-            let bytes = entry(&mut package, entry_path(&manifest)?, MAX_SCRIPT)?;
-            scripts.push(source(manifest, bytes)?);
+            let modules = zip_modules(&mut package, &manifest.id)?;
+            scripts.push(source(manifest, modules)?);
         }
 
         Ok(Self { scripts, skipped })
@@ -147,9 +158,9 @@ impl ModBundle {
                 skipped: vec![format!("{} ({})", manifest.id, manifest.language)],
             });
         }
-        let bytes = entry(&mut package, entry_path(&manifest)?, MAX_SCRIPT)?;
+        let modules = zip_modules(&mut package, &manifest.id)?;
         Ok(Self {
-            scripts: vec![source(manifest, bytes)?],
+            scripts: vec![source(manifest, modules)?],
             skipped: Vec::new(),
         })
     }
@@ -172,8 +183,11 @@ impl ModBundle {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FolderMod {
     pub script: LuaSource,
-    /// The entry file that was read, for change detection.
+    /// The entry file that was read.
     pub entry: PathBuf,
+    /// Every Lua file that was read, the entry file included, for change
+    /// detection.
+    pub files: Vec<PathBuf>,
 }
 
 /// Read a loose mod folder. `Ok(None)` when its manifest names another
@@ -197,11 +211,98 @@ pub fn read_folder(folder: &Path) -> Result<Option<FolderMod>, BundleError> {
         return Ok(None);
     }
     let entry = folder.join(entry_path(&manifest)?);
-    let bytes = read(&entry, MAX_SCRIPT)?;
+    let mut found = Vec::new();
+    lua_files(folder, "", 0, &mut found)?;
+    let mut modules = Modules::new(&manifest.id);
+    let mut files = Vec::with_capacity(found.len());
+    for (path, file) in found {
+        modules.add(path, read(&file, MAX_SCRIPT)?)?;
+        files.push(file);
+    }
+    let modules = modules.files;
     Ok(Some(FolderMod {
-        script: source(manifest, bytes)?,
+        script: source(manifest, modules)?,
         entry,
+        files,
     }))
+}
+
+/// Lua files below `dir`, by path relative to the mod folder. Names that
+/// `require` could not reach are left out, as are hidden folders.
+fn lua_files(
+    dir: &Path,
+    prefix: &str,
+    depth: usize,
+    found: &mut Vec<(String, PathBuf)>,
+) -> Result<(), BundleError> {
+    let entries = std::fs::read_dir(dir)
+        .map_err(|error| BundleError(format!("Cannot read {}: {error}", dir.display())))?;
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if !valid_part(name) {
+            continue;
+        }
+        let path = format!("{prefix}{name}");
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() && depth < MAX_FOLDER_DEPTH && !name.starts_with('.') {
+            lua_files(&entry.path(), &format!("{path}/"), depth + 1, found)?;
+        } else if file_type.is_file() && name.ends_with(".lua") {
+            found.push((path, entry.path()));
+        }
+    }
+    Ok(())
+}
+
+/// The Lua files of one mod, with the count and size limits applied.
+struct Modules<'a> {
+    id: &'a str,
+    files: BTreeMap<String, Vec<u8>>,
+    total: usize,
+}
+
+impl<'a> Modules<'a> {
+    fn new(id: &'a str) -> Self {
+        Self {
+            id,
+            files: BTreeMap::new(),
+            total: 0,
+        }
+    }
+
+    fn add(&mut self, path: String, bytes: Vec<u8>) -> Result<(), BundleError> {
+        self.total += bytes.len();
+        if self.files.len() >= MAX_MODULES || self.total > MAX_MODULE_BYTES {
+            return Err(BundleError(format!(
+                "{} holds more Lua than a mod may: at most {MAX_MODULES} files and {MAX_MODULE_BYTES} bytes in all.",
+                self.id
+            )));
+        }
+        self.files.insert(path, bytes);
+        Ok(())
+    }
+}
+
+/// Every Lua file in a package ZIP that `require` could reach.
+fn zip_modules(
+    package: &mut ZipArchive<impl Read + Seek>,
+    id: &str,
+) -> Result<BTreeMap<String, Vec<u8>>, BundleError> {
+    let names: Vec<String> = package
+        .file_names()
+        .filter(|name| name.ends_with(".lua") && valid_path(name))
+        .map(str::to_owned)
+        .collect();
+    let mut modules = Modules::new(id);
+    for name in names {
+        let bytes = entry(package, &name, MAX_SCRIPT)?;
+        modules.add(name, bytes)?;
+    }
+    Ok(modules.files)
 }
 
 fn manifest(bytes: &[u8], place: &str) -> Result<Manifest, BundleError> {
@@ -217,16 +318,7 @@ fn manifest(bytes: &[u8], place: &str) -> Result<Manifest, BundleError> {
 
 /// The manifest's entry, if it is a relative path to a Lua file.
 fn entry_path(manifest: &Manifest) -> Result<&str, BundleError> {
-    let executable = manifest.entry.ends_with(".lua")
-        && manifest.entry.split('/').all(|part| {
-            !part.is_empty()
-                && part != "."
-                && part != ".."
-                && part
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-        });
-    if executable {
+    if manifest.entry.ends_with(".lua") && valid_path(&manifest.entry) {
         Ok(&manifest.entry)
     } else {
         Err(BundleError(format!(
@@ -236,13 +328,43 @@ fn entry_path(manifest: &Manifest) -> Result<&str, BundleError> {
     }
 }
 
-fn source(manifest: Manifest, bytes: Vec<u8>) -> Result<LuaSource, BundleError> {
-    let source = String::from_utf8(bytes)
-        .map_err(|err| BundleError(format!("{} needs UTF-8 Lua source: {err}", manifest.id)))?;
+/// One part of a relative path inside a mod.
+fn valid_part(part: &str) -> bool {
+    !part.is_empty()
+        && part != "."
+        && part != ".."
+        && part
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+/// A relative `/`-separated path inside a mod.
+fn valid_path(path: &str) -> bool {
+    path.split('/').all(valid_part)
+}
+
+fn source(manifest: Manifest, files: BTreeMap<String, Vec<u8>>) -> Result<LuaSource, BundleError> {
+    let entry = entry_path(&manifest)?.to_owned();
+    let mut modules = BTreeMap::new();
+    for (path, bytes) in files {
+        let text = String::from_utf8(bytes).map_err(|err| {
+            BundleError(format!(
+                "{} needs UTF-8 Lua source in {path}: {err}",
+                manifest.id
+            ))
+        })?;
+        modules.insert(path, text);
+    }
+    let source = modules
+        .get(&entry)
+        .cloned()
+        .ok_or_else(|| BundleError(format!("Cannot read {entry}: the file is missing.")))?;
     Ok(LuaSource {
         id: manifest.id,
         version: manifest.version,
+        entry,
         source,
+        modules,
     })
 }
 

@@ -10,8 +10,9 @@ vi.every(1000, function(vi)
         line = "hello from Lua (no player yet)"
         return
     end
-    local x, y, z = vi.natives.GET_ENTITY_COORDS(ped)
-    line = string.format("X %.1f  Y %.1f  Z %.1f", x, y, z)
+    -- Positions are vec3 values with x, y and z fields.
+    local position = vi.natives.GET_ENTITY_COORDS(ped)
+    line = string.format("X %.1f  Y %.1f  Z %.1f", position.x, position.y, position.z)
     vi.log(line)
 end)
 

@@ -1,9 +1,10 @@
 //! The sandbox every Lua mod runs in, shared by the preview host and the
 //! in-game companion (`palmhook-lua-mod`).
 //!
-//! A state gets the `table`, `string`, `math` and `utf8` libraries and a
-//! memory limit. Loading code, the garbage collector controls and console
-//! output are removed. `pcall` is replaced with one that cannot swallow a
+//! A state gets the `table`, `string`, `math` and `utf8` libraries, `vec3`,
+//! `json` and `msgpack`, and a memory limit. Loading code, the garbage
+//! collector controls and console output are removed; `require` loads only
+//! the mod's own files. `pcall` is replaced with one that cannot swallow a
 //! budget failure, so a script cannot outlive its budget by catching the
 //! error in a loop.
 
@@ -13,7 +14,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use mlua::{Error, Function, HookTriggers, Lua, LuaOptions, MultiValue, StdLib, Value, VmState};
+use mlua::{
+    Error, Function, HookTriggers, Lua, LuaOptions, MultiValue, StdLib, Table, Value, VmState,
+};
+
+use crate::LuaSource;
 
 /// Memory a single mod's state may use.
 pub const MEMORY_LIMIT: usize = 4 * 1024 * 1024;
@@ -76,7 +81,82 @@ pub fn new_lua() -> mlua::Result<Lua> {
             }
         })?,
     )?;
+    crate::vec3::install(&lua)?;
+    crate::codec::install(&lua)?;
     Ok(lua)
+}
+
+/// The name Lua reports for a file of a mod, as in `my-mod/lib/util.lua:3:`.
+pub fn chunk_name(id: &str, path: &str) -> String {
+    format!("@{id}/{path}")
+}
+
+/// Registry slots for `require`: finished modules, and those still loading.
+const LOADED_KEY: &str = "palmhook.loaded";
+const LOADING_KEY: &str = "palmhook.loading";
+
+/// Install `require(name)`, which runs another Lua file of the same mod once
+/// and returns what it returned. `require("lib.util")` loads `lib/util.lua`
+/// or `lib/util/init.lua`. The file runs under the caller's budget.
+pub fn install_require(lua: &Lua, script: &LuaSource) -> mlua::Result<()> {
+    let id = script.id.clone();
+    let modules = Rc::new(script.modules.clone());
+    lua.set_named_registry_value(LOADED_KEY, lua.create_table()?)?;
+    lua.set_named_registry_value(LOADING_KEY, lua.create_table()?)?;
+    let require = lua.create_function(move |lua, name: Value| {
+        let Value::String(name) = &name else {
+            return Err(Error::runtime(format!(
+                "require needs a module name such as \"lib.util\", got {}",
+                name.type_name()
+            )));
+        };
+        let name = name.to_string_lossy();
+        let valid = name.split('.').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+        });
+        if !valid {
+            return Err(Error::runtime(format!(
+                "require(\"{name}\"): a module name is folder and file names joined by dots, such as \"lib.util\""
+            )));
+        }
+        let loaded: Table = lua.named_registry_value(LOADED_KEY)?;
+        let cached: Value = loaded.raw_get(name.as_str())?;
+        if !cached.is_nil() {
+            return Ok(cached);
+        }
+        let loading: Table = lua.named_registry_value(LOADING_KEY)?;
+        if loading.raw_get::<bool>(name.as_str())? {
+            return Err(Error::runtime(format!(
+                "require(\"{name}\") is circular: it is still loading"
+            )));
+        }
+        let base = name.replace('.', "/");
+        let (path, source) = [format!("{base}.lua"), format!("{base}/init.lua")]
+            .into_iter()
+            .find_map(|path| modules.get(&path).map(|source| (path, source)))
+            .ok_or_else(|| {
+                Error::runtime(format!(
+                    "require(\"{name}\"): {id} has no {base}.lua or {base}/init.lua"
+                ))
+            })?;
+        loading.raw_set(name.as_str(), true)?;
+        let result = lua
+            .load(source.as_str())
+            .set_name(chunk_name(&id, &path))
+            .set_mode(mlua::ChunkMode::Text)
+            .call::<Value>(name.as_str());
+        loading.raw_set(name.as_str(), Value::Nil)?;
+        let value = match result? {
+            Value::Nil => Value::Boolean(true),
+            value => value,
+        };
+        loaded.raw_set(name.as_str(), &value)?;
+        Ok(value)
+    })?;
+    lua.globals().set("require", require)
 }
 
 /// The cause of an error in one line, without Lua tracebacks or the wrapper

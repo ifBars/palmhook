@@ -443,7 +443,7 @@ impl Engine {
                 .map(|found| {
                     found
                         .map(|found| {
-                            watched.push(found.entry);
+                            watched.extend(found.files);
                             found.script
                         })
                         .into_iter()
@@ -517,10 +517,11 @@ impl Engine {
         ));
         let loaded = (|| -> mlua::Result<Script> {
             let lua = sandbox::new_lua()?;
+            sandbox::install_require(&lua, &script)?;
             let (vi, timers) = api::install(&lua, &shared)?;
             let main = sandbox::run_bounded(&lua, self.config.load_budget, || {
                 lua.load(&script.source)
-                    .set_name(format!("@{}.lua", script.id))
+                    .set_name(sandbox::chunk_name(&script.id, &script.entry))
                     .set_mode(ChunkMode::Text)
                     .eval::<Value>()
             })?;

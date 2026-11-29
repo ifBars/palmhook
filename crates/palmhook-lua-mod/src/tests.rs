@@ -473,12 +473,14 @@ fn mods_are_sandboxed_and_separate() {
     rig.add(
         "a",
         r#"
-        for _, name in ipairs({ "io", "os", "package", "debug", "require", "load", "loadfile",
+        for _, name in ipairs({ "io", "os", "package", "debug", "load", "loadfile",
             "dofile", "print", "collectgarbage", "coroutine", "xpcall" }) do
             assert(_G[name] == nil, name .. " is reachable")
         end
         assert(type(string.format) == "function" and type(math.floor) == "function")
         assert(type(table.concat) == "function" and type(utf8.char) == "function")
+        assert(type(vec3) == "function" and type(json.encode) == "function")
+        assert(type(msgpack.decode) == "function" and type(require) == "function")
         assert(vi.mod.id == "a" and vi.mod.version == "1.2.3")
         shared_between_mods = "set by a"
         return function(vi)
@@ -624,14 +626,15 @@ fn a_mod_is_disabled_after_errors_in_a_row_and_others_keep_running() {
     assert!(rig.host.logged("good: tick 12"));
     // The error names the file and line, and the last line says what to do.
     assert!(
-        rig.host.logged("bad: error: bad.lua:1: boom"),
+        rig.host.logged("bad: error: bad/mod.lua:1: boom"),
         "{:?}",
         rig.host.lines()
     );
     assert_eq!(rig.host.count("bad: error:"), 5);
     assert!(
-        rig.host
-            .logged("bad: disabled after 5 errors in a row (last: bad.lua:1: boom); fix the file")
+        rig.host.logged(
+            "bad: disabled after 5 errors in a row (last: bad/mod.lua:1: boom); fix the file"
+        )
     );
     // A disabled mod no longer runs.
     let status = rig.engine.status();
@@ -671,7 +674,7 @@ fn a_failed_native_call_reports_the_line_it_came_from() {
     rig.tick();
     assert!(
         rig.host.logged(
-            "caller: error: caller.lua:3: GET_ENTITY_COORDS takes 1 argument, got 2; usage: GET_ENTITY_COORDS(entity) -> x, y, z"
+            "caller: error: caller/mod.lua:3: GET_ENTITY_COORDS takes 1 argument, got 2; usage: GET_ENTITY_COORDS(entity) -> position"
         ),
         "{:?}",
         rig.host.lines()
@@ -688,7 +691,7 @@ fn a_file_that_does_not_load_is_reported() {
     assert_eq!(rig.state("typo"), "failed");
     assert!(
         rig.host
-            .logged("typo: not loaded: syntax error: typo.lua:1:"),
+            .logged("typo: not loaded: syntax error: typo/mod.lua:1:"),
         "{:?}",
         rig.host.lines()
     );
@@ -718,15 +721,15 @@ fn every_value_kind_goes_in_and_comes_out() {
             local ped = n.PLAYER_PED_ID()
             assert(type(ped) == "userdata" and tostring(ped) == "entity#7", tostring(ped))
             assert(ped == vi.player_ped() and ped == vi.entity)
-            -- Position (three numbers) out; position in; projection out.
-            local x, y, z = n.GET_ENTITY_COORDS(ped)
-            assert(x == 1.5 and y == -2.5 and z == 3.25)
-            local sx, sy = n.GET_SCREEN_COORD_FROM_WORLD_COORD(x, y, z)
+            -- Position (a vec3) out; position in; projection out.
+            local position = n.GET_ENTITY_COORDS(ped)
+            assert(position == vec3(1.5, -2.5, 3.25), tostring(position))
+            local sx, sy = n.GET_SCREEN_COORD_FROM_WORLD_COORD(position)
             assert(sx == 0.5 and sy == 0.75)
-            -- Vector out and in.
-            local vx, vy, vz = n.GET_ENTITY_VELOCITY(ped)
-            assert(vx == 0.5 and vy == 0.25 and vz == -1.0)
-            n.SET_ENTITY_COORDS(ped, 10, 20.5, -30)
+            -- Vector out and in; vec3 arithmetic on results.
+            local velocity = n.GET_ENTITY_VELOCITY(ped)
+            assert(velocity == vec3(0.5, 0.25, -1.0))
+            n.SET_ENTITY_COORDS(ped, position + vec3(8.5, 23, -33.25))
             -- Boolean, integer, float, each way.
             assert(n.DOES_ENTITY_EXIST(ped) == true)
             n.SET_ENTITY_INVINCIBLE(ped, true)
@@ -749,8 +752,8 @@ fn every_value_kind_goes_in_and_comes_out() {
             assert(n._GET_PERSCHAR_PED_INDEX(3) == ped)
             assert(n.GET_GAME_TIMER() == 1234)
             -- Ground probe.
-            local gz, nx, ny, nz = n.GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(1, 2, 3)
-            assert(gz == 10 and nx == 0 and ny == 0 and nz == 1)
+            local gz, normal = n.GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(vec3(1, 2, 3))
+            assert(gz == 10 and normal == vec3(0, 0, 1))
             -- No entity is nil, both ways.
             n.SET_ENTITY_HEADING(nil, 1)
             vi.log("marshal ok")
@@ -841,9 +844,9 @@ fn nothing_found_comes_back_as_nil() {
         "m",
         r#"return function(vi)
             assert(vi.player_ped() == nil and vi.natives.PLAYER_PED_ID() == nil and vi.entity == nil)
-            local x, y = vi.natives.GET_SCREEN_COORD_FROM_WORLD_COORD(1, 2, 3)
+            local x, y = vi.natives.GET_SCREEN_COORD_FROM_WORLD_COORD(vec3(1, 2, 3))
             assert(x == nil and y == nil)
-            assert(vi.natives.GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(1, 2, 3) == nil)
+            assert(vi.natives.GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(vec3(1, 2, 3)) == nil)
             vi.log("nil ok")
         end"#,
     );
@@ -863,7 +866,7 @@ fn nothing_found_comes_back_as_nil() {
 fn lua_argument(kind: ValueKind) -> &'static str {
     match kind {
         ValueKind::Entity => "ped",
-        ValueKind::WorldPosition | ValueKind::Vector => "1.5, 2.5, 3.5",
+        ValueKind::WorldPosition | ValueKind::Vector => "vec3(1.5, 2.5, 3.5)",
         ValueKind::Boolean => "true",
         ValueKind::Float => "0.5",
         ValueKind::Int => "-2",
@@ -972,22 +975,24 @@ fn unknown_and_unsupported_natives_are_absent_or_raise() {
             -- A name with a leading underscore also answers without it.
             assert(vi.natives.GET_PERSCHAR_OUTFIT == vi.natives._GET_PERSCHAR_OUTFIT)
             assert(vi.get_perschar_outfit(vi.character) == 12)
-            assert(vi.signature("SET_ENTITY_COORDS") == "SET_ENTITY_COORDS(entity, x, y, z)")
-            assert(vi.signature("GET_ENTITY_COORDS") == "GET_ENTITY_COORDS(entity) -> x, y, z")
+            assert(vi.signature("SET_ENTITY_COORDS") == "SET_ENTITY_COORDS(entity, vector)")
+            assert(vi.signature("GET_ENTITY_COORDS") == "GET_ENTITY_COORDS(entity) -> position")
             assert(vi.signature("NOT_A_NATIVE") == nil)
 
             -- Wrong arguments name the argument and show the usage.
             ok, message = pcall(vi.natives.GET_ENTITY_COORDS, 42)
             assert(not ok and message:find("argument 1 must be an entity or nil, got integer", 1, true), message)
-            ok, message = pcall(vi.natives.GET_SCREEN_COORD_FROM_WORLD_COORD, 1, "two", 3)
-            assert(not ok and message:find("argument 2 must be a number (x, y, z), got string", 1, true), message)
+            ok, message = pcall(vi.natives.GET_SCREEN_COORD_FROM_WORLD_COORD, 1, 2, 3)
+            assert(not ok and message:find("takes 1 argument, got 3", 1, true), message)
+            ok, message = pcall(vi.natives.GET_SCREEN_COORD_FROM_WORLD_COORD, "here")
+            assert(not ok and message:find("argument 1 must be a vec3 (make one with vec3(x, y, z)), got string", 1, true), message)
             ok, message = pcall(vi.natives.IS_MODEL_VALID, 1.5)
             assert(not ok and message:find("must be a model hash or name", 1, true), message)
             ok, message = pcall(vi.natives.GET_PED_IN_VEHICLE_SEAT, ped, 2 ^ 40)
             assert(not ok and message:find("argument 2 must be an integer", 1, true), message)
             ok, message = pcall(vi.natives.GET_ENTITY_COORDS, ped, 0 / 0)
             assert(not ok and message:find("takes 1 argument, got 2", 1, true), message)
-            ok, message = pcall(vi.natives.GET_SCREEN_COORD_FROM_WORLD_COORD, 1, 0 / 0, 3)
+            ok, message = pcall(vi.natives.GET_SCREEN_COORD_FROM_WORLD_COORD, vec3(1, 0 / 0, 3))
             assert(not ok and message:find("non-finite", 1, true), message)
             vi.log("absent ok")
         end"#,
@@ -1077,6 +1082,83 @@ fn the_real_backend_refuses_changes_and_hides_unverified_natives() {
 }
 
 // --- Hot reload --------------------------------------------------------------
+
+// --- Several files -----------------------------------------------------------
+
+#[test]
+fn require_loads_the_mods_own_files_once() {
+    let mut rig = Rig::new("require");
+    rig.add(
+        "multi",
+        r#"
+        local util = require("lib.util")
+        local again = require("lib.util")
+        assert(util == again, "a module runs once")
+        local config = require("config")
+        assert(require("lib") == "lib/init.lua")
+        local ok, message = pcall(require, "missing")
+        assert(not ok and message:find("multi has no missing.lua or missing/init.lua", 1, true), message)
+        ok, message = pcall(require, "../escape")
+        assert(not ok and message:find("folder and file names joined by dots", 1, true), message)
+        ok, message = pcall(require, "loop.a")
+        assert(not ok and message:find("circular", 1, true), message)
+        return function(vi)
+            vi.log(util.greet(config.name) .. " " .. util.loads)
+            util.explode()
+        end
+        "#,
+    );
+    let folder = rig.dir.path().join("multi");
+    std::fs::create_dir_all(folder.join("lib")).unwrap();
+    std::fs::create_dir_all(folder.join("loop")).unwrap();
+    let write = |path: &str, text: &str| std::fs::write(folder.join(path), text).unwrap();
+    write(
+        "lib/util.lua",
+        "local M = { loads = 0 }\nM.loads = M.loads + 1\nfunction M.greet(name) return 'hi ' .. name end\nfunction M.explode()\n  error('boom')\nend\nreturn M\n",
+    );
+    write("lib/init.lua", "return 'lib/init.lua'");
+    write("config.lua", "return { name = 'there' }");
+    write("loop/a.lua", "return require('loop.b')");
+    write("loop/b.lua", "return require('loop.a')");
+    rig.tick();
+    assert!(
+        rig.host.logged("multi: hi there 1"),
+        "{:?}",
+        rig.host.lines()
+    );
+    // An error in a module names that file and line.
+    assert!(
+        rig.host.logged("multi: error: multi/lib/util.lua:5: boom"),
+        "{:?}",
+        rig.host.lines()
+    );
+
+    // Editing a module reloads the mod.
+    write("config.lua", "return { name = 'again, after an edit' }");
+    rig.rescan();
+    rig.tick();
+    assert!(rig.host.logged("multi: files changed, reloading"));
+    assert!(rig.host.logged("multi: hi again, after an edit 1"));
+}
+
+#[test]
+fn require_works_inside_a_package_zip() {
+    let mut rig = Rig::new("require-zip");
+    let zip = zip_bytes(&[
+        ("mod.json", manifest("zipped", "lua").as_bytes()),
+        (
+            "mod.lua",
+            b"local m = require('parts.math') return function(vi) vi.log('sum ' .. m.add(2, 3)) end",
+        ),
+        (
+            "parts/math.lua",
+            b"return { add = function(a, b) return a + b end }",
+        ),
+    ]);
+    std::fs::write(rig.dir.path().join("zipped.zip"), zip).unwrap();
+    rig.tick();
+    assert!(rig.host.logged("zipped: sum 5"), "{:?}", rig.host.lines());
+}
 
 #[test]
 fn changed_files_are_reloaded() {
@@ -1496,7 +1578,7 @@ fn the_receipt_records_loads_errors_and_counts() {
 
     let errors = rig.events_named("error");
     assert_eq!(errors.len(), 5);
-    assert_eq!(errors[0]["error"], "bad.lua:1: boom");
+    assert_eq!(errors[0]["error"], "bad/mod.lua:1: boom");
     assert_eq!(errors[4]["in_a_row"], 5);
     assert_eq!(errors[4]["tick"], 5);
     assert_eq!(rig.events_named("disabled").len(), 1);
@@ -1552,7 +1634,7 @@ fn the_receipt_records_loads_errors_and_counts() {
             &Json::from(5)
         )
     );
-    assert_eq!(bad["reason"], "bad.lua:1: boom");
+    assert_eq!(bad["reason"], "bad/mod.lua:1: boom");
     assert_eq!(stats("typo")["state"], "failed");
 }
 
@@ -1567,6 +1649,32 @@ fn counts_are_written_at_intervals() {
 }
 
 // --- The examples ------------------------------------------------------------
+
+#[test]
+fn the_lua_template_saves_a_spot_and_shows_the_distance() {
+    let mut rig = Rig::new("template");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates/lua-mod/my-lua-mod");
+    let to = rig.dir.path().join("my-lua-mod");
+    std::fs::create_dir_all(to.join("lib")).unwrap();
+    for name in ["mod.json", "mod.lua", "lib/distance.lua"] {
+        std::fs::copy(from.join(name), to.join(name)).unwrap();
+    }
+    const F5: u8 = 0x74;
+    rig.tick();
+    assert_eq!(rig.state("my-lua-mod"), "running");
+    rig.press(F5);
+    rig.tick();
+    rig.release(F5);
+    rig.tick();
+    assert!(
+        rig.host
+            .logged(r#"my-lua-mod: saved vec3(1.5, -2.5, 3.25) as {"x":1.5,"y":-2.5,"z":3.25}"#),
+        "{:?}",
+        rig.host.lines()
+    );
+    // The distance line goes to the overlay.
+    assert!(!rig.host.shows.borrow().is_empty());
+}
 
 /// Copy an example folder from the repository into the rig.
 fn add_example(rig: &Rig, folder: &str, id: &str) {
@@ -1672,8 +1780,8 @@ fn selftest_passes_every_check_against_the_stand_in() {
         add_example(&rig, "lua/selftest", "selftest");
         rig.ticks(3);
         let lines = selftest_lines(&rig);
-        assert_eq!(lines.last().unwrap(), "SELFTEST DONE 21/21", "{lines:#?}");
-        assert_eq!(lines.len(), 22);
+        assert_eq!(lines.last().unwrap(), "SELFTEST DONE 23/23", "{lines:#?}");
+        assert_eq!(lines.len(), 24);
         assert!(lines.iter().all(|line| line.starts_with("SELFTEST ")));
         assert!(lines.iter().any(|line| {
             line.starts_with(&format!(
@@ -1732,7 +1840,7 @@ fn selftest_waits_for_the_player_and_reports_missing_natives() {
         &"SELFTEST FAIL vector result (GET_ENTITY_VELOCITY) - GET_ENTITY_VELOCITY is not available on this build"
             .to_owned()
     ));
-    assert_eq!(lines.last().unwrap(), "SELFTEST DONE 20/21");
+    assert_eq!(lines.last().unwrap(), "SELFTEST DONE 22/23");
 
     // The Xbox profile lists the projection signature but has no callable layout.
     let mut rig = Rig::new("selftest-projection-unavailable");
@@ -1746,7 +1854,7 @@ fn selftest_waits_for_the_player_and_reports_missing_natives() {
         line.starts_with("SELFTEST PASS unavailable projection is refused")
             && line.contains("not available on this build")
     }));
-    assert_eq!(lines.last().unwrap(), "SELFTEST DONE 21/21");
+    assert_eq!(lines.last().unwrap(), "SELFTEST DONE 23/23");
 
     // No natives at all: it does not wait for a player it cannot ask for.
     let mut rig = Rig::new("selftest-none");

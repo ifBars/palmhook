@@ -15,7 +15,7 @@ use std::{
     time::Instant,
 };
 
-use lua_host::MenuFrame;
+use lua_host::{MenuFrame, vec3::Vec3};
 use mlua::{AnyUserData, Error, Function, Lua, MetaMethod, MultiValue, Table, UserData, Value};
 use palmhook::{
     EntityRef, ModelHash, NATIVES, Native, NativeContext, OutfitId, PersistentCharacterId,
@@ -169,7 +169,7 @@ fn index_of_hash(hash: u64) -> Option<usize> {
     xbox_1_0_2_1::resolve_hash(hash).map(index_of)
 }
 
-/// How a native reads in Lua, such as `GET_ENTITY_COORDS(entity) -> x, y, z`.
+/// How a native reads in Lua, such as `GET_ENTITY_COORDS(entity) -> position`.
 pub(crate) fn signature(native: Native) -> String {
     let info = native.info();
     let arguments: Vec<&str> = info
@@ -180,7 +180,8 @@ pub(crate) fn signature(native: Native) -> String {
             ValueKind::Model => "model",
             ValueKind::PersistentCharacter => "character",
             ValueKind::Outfit => "outfit",
-            ValueKind::WorldPosition | ValueKind::Vector => "x, y, z",
+            ValueKind::WorldPosition => "position",
+            ValueKind::Vector => "vector",
             ValueKind::Boolean => "boolean",
             ValueKind::Float => "number",
             ValueKind::Unsigned | ValueKind::Int => "integer",
@@ -194,28 +195,22 @@ pub(crate) fn signature(native: Native) -> String {
         ValueKind::Model => " -> model",
         ValueKind::PersistentCharacter => " -> character",
         ValueKind::Outfit => " -> outfit",
-        ValueKind::WorldPosition | ValueKind::Vector => " -> x, y, z",
+        ValueKind::WorldPosition => " -> position",
+        ValueKind::Vector => " -> vector",
         ValueKind::Projection => " -> x, y or nil",
         ValueKind::Boolean => " -> boolean",
         ValueKind::Float => " -> number",
         ValueKind::Unsigned | ValueKind::Int => " -> integer",
         ValueKind::Hash => " -> hash",
-        ValueKind::Ground => " -> z, nx, ny, nz or nil",
+        ValueKind::Ground => " -> z, normal or nil",
     };
     format!("{}({}){result}", info.name, arguments.join(", "))
-}
-
-/// Lua values one argument of this kind takes.
-fn width(kind: ValueKind) -> usize {
-    match kind {
-        ValueKind::WorldPosition | ValueKind::Vector => 3,
-        _ => 1,
-    }
 }
 
 fn type_name(value: &Value) -> &'static str {
     match value {
         Value::UserData(data) if data.is::<LuaEntity>() => "entity",
+        Value::UserData(data) if data.is::<Vec3>() => "vec3",
         other => other.type_name(),
     }
 }
@@ -259,7 +254,7 @@ fn hash(value: &Value) -> Option<u32> {
 /// Lua arguments to native values, by the catalog's signature.
 fn arguments(native: Native, values: &[Value]) -> mlua::Result<Vec<palmhook::Value>> {
     let info = native.info();
-    let expected: usize = info.arguments.iter().copied().map(width).sum();
+    let expected = info.arguments.len();
     if values.len() != expected {
         return Err(Error::runtime(format!(
             "{} takes {expected} argument{}, got {}; usage: {}",
@@ -270,8 +265,7 @@ fn arguments(native: Native, values: &[Value]) -> mlua::Result<Vec<palmhook::Val
         )));
     }
     let mut out = Vec::with_capacity(info.arguments.len());
-    let mut at = 0;
-    for &kind in info.arguments {
+    for (at, &kind) in info.arguments.iter().enumerate() {
         let bad = |wanted: &str| {
             Error::runtime(format!(
                 "{} argument {} must be {wanted}, got {}; usage: {}",
@@ -320,26 +314,13 @@ fn arguments(native: Native, values: &[Value]) -> mlua::Result<Vec<palmhook::Val
                 _ => return Err(bad("true or false")),
             }),
             ValueKind::WorldPosition | ValueKind::Vector => {
-                let mut xyz = [0.0_f32; 3];
-                for (offset, slot) in xyz.iter_mut().enumerate() {
-                    *slot = number(&values[at + offset]).ok_or_else(|| {
-                        Error::runtime(format!(
-                            "{} argument {} must be a number (x, y, z), got {}; usage: {}",
-                            info.name,
-                            at + offset + 1,
-                            type_name(&values[at + offset]),
-                            signature(native)
-                        ))
-                    })? as f32;
-                }
+                let v = Vec3::from_value(value)
+                    .ok_or_else(|| bad("a vec3 (make one with vec3(x, y, z))"))?;
+                let (x, y, z) = (v.x as f32, v.y as f32, v.z as f32);
                 if kind == ValueKind::Vector {
-                    palmhook::Value::Vector(Vector3::new(xyz[0], xyz[1], xyz[2]))
+                    palmhook::Value::Vector(Vector3::new(x, y, z))
                 } else {
-                    palmhook::Value::WorldPosition(WorldPosition {
-                        x: xyz[0],
-                        y: xyz[1],
-                        z: xyz[2],
-                    })
+                    palmhook::Value::WorldPosition(WorldPosition { x, y, z })
                 }
             }
             ValueKind::Unit | ValueKind::Projection | ValueKind::Ground => {
@@ -349,7 +330,6 @@ fn arguments(native: Native, values: &[Value]) -> mlua::Result<Vec<palmhook::Val
                 )));
             }
         });
-        at += width(kind);
     }
     Ok(out)
 }
@@ -358,6 +338,8 @@ fn arguments(native: Native, values: &[Value]) -> mlua::Result<Vec<palmhook::Val
 fn results(lua: &Lua, value: palmhook::Value) -> mlua::Result<MultiValue> {
     let float = |value: f32| Value::Number(f64::from(value));
     let unsigned = |value: u32| Value::Integer(i64::from(value));
+    let vec3 =
+        |x: f32, y: f32, z: f32| Vec3::new(f64::from(x), f64::from(y), f64::from(z)).into_lua(lua);
     Ok(MultiValue::from_vec(match value {
         palmhook::Value::Unit => Vec::new(),
         palmhook::Value::Entity(entity) if entity.is_none() => vec![Value::Nil],
@@ -372,15 +354,13 @@ fn results(lua: &Lua, value: palmhook::Value) -> mlua::Result<MultiValue> {
         palmhook::Value::Int(value) => vec![Value::Integer(i64::from(value))],
         palmhook::Value::Float(value) => vec![float(value)],
         palmhook::Value::Boolean(value) => vec![Value::Boolean(value)],
-        palmhook::Value::WorldPosition(p) => vec![float(p.x), float(p.y), float(p.z)],
-        palmhook::Value::Vector(v) => vec![float(v.x), float(v.y), float(v.z)],
+        palmhook::Value::WorldPosition(p) => vec![vec3(p.x, p.y, p.z)?],
+        palmhook::Value::Vector(v) => vec![vec3(v.x, v.y, v.z)?],
         palmhook::Value::Projection(Some(point)) => vec![float(point.x), float(point.y)],
         palmhook::Value::Projection(None) => vec![Value::Nil, Value::Nil],
         palmhook::Value::Ground(Some(hit)) => vec![
             float(hit.z),
-            float(hit.normal.x),
-            float(hit.normal.y),
-            float(hit.normal.z),
+            vec3(hit.normal.x, hit.normal.y, hit.normal.z)?,
         ],
         palmhook::Value::Ground(None) => vec![Value::Nil],
     }))

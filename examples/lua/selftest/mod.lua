@@ -69,16 +69,33 @@ local function run(vi)
         return value == true, tostring(value)
     end)
 
-    local px, py, pz
+    local position
     check(vi, "position result (GET_ENTITY_COORDS)", function()
-        px, py, pz = native(vi, "GET_ENTITY_COORDS")(ped)
-        return is_float(px) and is_float(py) and is_float(pz),
-            string.format("%.2f %.2f %.2f", px, py, pz)
+        position = native(vi, "GET_ENTITY_COORDS")(ped)
+        return is_float(position.x) and is_float(position.y) and is_float(position.z),
+            tostring(position)
     end)
 
     check(vi, "vector result (GET_ENTITY_VELOCITY)", function()
-        local x, y, z = native(vi, "GET_ENTITY_VELOCITY")(ped)
-        return is_float(x) and is_float(y) and is_float(z), string.format("%.2f %.2f %.2f", x, y, z)
+        local velocity = native(vi, "GET_ENTITY_VELOCITY")(ped)
+        return is_float(velocity.x) and is_float(velocity.y) and is_float(velocity.z),
+            tostring(velocity)
+    end)
+
+    check(vi, "vec3 math", function()
+        local ahead = position + vec3(3, 4, 0)
+        local step = ahead - position
+        return math.abs(position:distance(ahead) - 5) < 1e-6 and math.abs(step.z) < 1e-6,
+            tostring(ahead)
+    end)
+
+    check(vi, "json and msgpack", function()
+        local saved = { position = position, health = 100, tags = json.array() }
+        local text = json.encode(saved)
+        local back = json.decode(text)
+        local packed = msgpack.decode(msgpack.encode(saved))
+        return back.health == 100 and #back.tags == 0 and packed.position.x == position.x,
+            #text .. " bytes of JSON"
     end)
 
     check(vi, "float result (GET_ENTITY_HEADING)", function()
@@ -111,7 +128,7 @@ local function run(vi)
     local project = vi.natives.GET_SCREEN_COORD_FROM_WORLD_COORD
     if project then
         check(vi, "position argument (GET_SCREEN_COORD_FROM_WORLD_COORD)", function()
-            local x, y = project(px, py, pz)
+            local x, y = project(position)
             if x == nil then
                 return y == nil, "off screen"
             end
@@ -121,7 +138,7 @@ local function run(vi)
         -- The Xbox 1.0.2.1 catalog lists projection but has no verified wrapper for it.
         check(vi, "unavailable projection is refused", function()
             local name = "GET_SCREEN_COORD_FROM_WORLD_COORD"
-            local ok, message = pcall(vi.invoke, name, px, py, pz)
+            local ok, message = pcall(vi.invoke, name, position)
             return type(vi.signature(name)) == "string" and not ok, message
         end)
     end

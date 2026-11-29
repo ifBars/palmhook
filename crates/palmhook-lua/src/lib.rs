@@ -1,9 +1,11 @@
 //! Single-player Lua mod host for a fork-supplied native backend.
 
 mod bundle;
+pub mod codec;
 mod menu;
 pub mod preview;
 pub mod sandbox;
+pub mod vec3;
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -13,6 +15,7 @@ use mlua::{AnyUserData, ChunkMode, Function, Lua, UserData};
 use palmhook::{
     EntityRef, Native, NativeBackend, NativeContext, PersistentCharacterId, WorldPosition,
 };
+use vec3::Vec3;
 
 /// Values the adapter is prepared to share on this callback.
 #[derive(Clone, Copy, Default)]
@@ -32,16 +35,17 @@ struct LuaMod {
 }
 
 impl LuaMod {
-    fn load(id: String, source: &str) -> mlua::Result<Self> {
+    fn load(script: &LuaSource) -> mlua::Result<Self> {
         let lua = sandbox::new_lua()?;
+        sandbox::install_require(&lua, script)?;
         let update = run_bounded(&lua, || {
-            lua.load(source)
-                .set_name(&id)
+            lua.load(&script.source)
+                .set_name(sandbox::chunk_name(&script.id, &script.entry))
                 .set_mode(ChunkMode::Text)
                 .eval()
         })?;
         Ok(Self {
-            id,
+            id: script.id.clone(),
             lua,
             update,
             failed: false,
@@ -81,7 +85,11 @@ impl LuaMod {
                 }
                 entity_native!(GetEntityModel, get_entity_model, |model| model.0);
                 entity_native!(DoesEntityExist, does_entity_exist, |exists| exists);
-                entity_native!(GetEntityCoords, get_entity_coords, |p| (p.x, p.y, p.z));
+                entity_native!(GetEntityCoords, get_entity_coords, |p| Vec3::new(
+                    p.x.into(),
+                    p.y.into(),
+                    p.z.into()
+                ));
                 entity_native!(GetEntityHeading, get_entity_heading, |heading| heading);
                 if supports_entity && let Some(entity) = frame.entity {
                     api.set("entity", self.lua.create_userdata(ScriptEntity(entity))?)?;
@@ -118,10 +126,19 @@ impl LuaMod {
                     let ctx = Rc::clone(&context);
                     api.set(
                         "get_screen_coord_from_world_coord",
-                        scope.create_function_mut(move |_, (x, y, z): (f32, f32, f32)| {
+                        scope.create_function_mut(move |_, position: mlua::Value| {
+                            let p = Vec3::from_value(&position).ok_or_else(|| {
+                                mlua::Error::runtime(
+                                    "get_screen_coord_from_world_coord needs a vec3",
+                                )
+                            })?;
                             let point = ctx
                                 .borrow_mut()
-                                .get_screen_coord_from_world_coord(WorldPosition { x, y, z })
+                                .get_screen_coord_from_world_coord(WorldPosition {
+                                    x: p.x as f32,
+                                    y: p.y as f32,
+                                    z: p.z as f32,
+                                })
                                 .map_err(mlua::Error::external)?;
                             Ok((point.map(|p| p.x), point.map(|p| p.y)))
                         })?,
@@ -182,9 +199,8 @@ impl LuaHost {
             .scripts
             .into_iter()
             .map(|script| {
-                let id = script.id;
-                LuaMod::load(id.clone(), &script.source)
-                    .map_err(|error| mlua::Error::runtime(format!("{id}: {error}")))
+                LuaMod::load(&script)
+                    .map_err(|error| mlua::Error::runtime(format!("{}: {error}", script.id)))
             })
             .collect::<mlua::Result<_>>()?;
         Ok(Self { mods })
@@ -236,16 +252,25 @@ mod tests {
     use super::*;
     use crate::preview::{DemoBackend, FRAME};
 
+    /// A one-file mod.
+    fn single(id: &str, text: &str) -> LuaMod {
+        let script = LuaSource {
+            id: id.into(),
+            version: "1.0.0".into(),
+            entry: "mod.lua".into(),
+            source: text.into(),
+            modules: [("mod.lua".to_owned(), text.to_owned())].into(),
+        };
+        LuaMod::load(&script).unwrap()
+    }
+
     #[test]
     fn inspector_menu_navigates_and_reads_native_data() {
         let mut host = LuaHost {
-            mods: vec![
-                LuaMod::load(
-                    "inspector-menu".into(),
-                    include_str!("../../../examples/inspector-menu/mod.lua"),
-                )
-                .unwrap(),
-            ],
+            mods: vec![single(
+                "inspector-menu",
+                include_str!("../../../examples/inspector-menu/mod.lua"),
+            )],
         };
         let mut backend = DemoBackend::default();
         let mut tick = |event: Option<MenuInput>| {
@@ -306,9 +331,7 @@ mod tests {
             end
         "#;
         let mut host = LuaHost {
-            mods: ["first", "second"]
-                .map(|id| LuaMod::load(id.into(), script).unwrap())
-                .into(),
+            mods: ["first", "second"].map(|id| single(id, script)).into(),
         };
         let reports =
             host.tick_with_menu_input(FRAME, &mut Unavailable, Some(("second", MenuInput::Back)));
@@ -325,13 +348,10 @@ mod tests {
             r#"vi.show_menu("Demo", 1, {"Row"}); vi.show_menu("Again", 1, {"Row"})"#,
         ] {
             let mut host = LuaHost {
-                mods: vec![
-                    LuaMod::load(
-                        "bad-menu".into(),
-                        &format!("return function(vi) {call} end"),
-                    )
-                    .unwrap(),
-                ],
+                mods: vec![single(
+                    "bad-menu",
+                    &format!("return function(vi) {call} end"),
+                )],
             };
             let mut backend = DemoBackend::default();
             let reports = host.tick(FRAME, &mut backend);
