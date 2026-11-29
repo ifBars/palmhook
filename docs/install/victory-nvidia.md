@@ -11,7 +11,7 @@ Palmhook checks the game executable by its hash. Any other game version is refus
 
 ## Install with palmhook-setup
 
-1. Close VIctory-NVIDIA. Download `palmhook-setup.exe` from the [releases page](https://github.com/ifBars/palmhook/releases) when available.
+1. Close VIctory-NVIDIA. Download and extract `Palmhook-victory-nvidia-Windows-x64.zip` from the [releases page](https://github.com/ifBars/palmhook/releases) when available.
 2. Drop the original `victory.exe` onto the installer. Setup matches its SHA-256 and installs `victory-palmhook.exe` beside it.
 3. Start with `Play with Palmhook.cmd`. The launcher also accepts the arguments you normally pass to `victory.exe`.
 

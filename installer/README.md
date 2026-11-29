@@ -1,6 +1,6 @@
 # Palmhook setup
 
-Download `palmhook-setup.exe` from the [Palmhook releases page](https://github.com/ifBars/palmhook/releases) when a release is available. Close the runtime and run setup from its folder, or drop the original runtime executable onto setup.
+Choose the ZIP for your runtime on the [Palmhook releases page](https://github.com/ifBars/palmhook/releases) when a release is available. Extract the whole ZIP, close the runtime, and drag your original runtime executable onto `palmhook-setup.exe`. Setup shows the detected version and the files it will install before asking you to continue.
 
 Setup matches the original executable's name and SHA-256 against `runtimes.json`. It verifies each asset before installing it. For an adapter build, it installs a separate executable beside the original. A runtime that already includes the Palmhook host gets just the mods and launcher.
 
@@ -27,12 +27,13 @@ If `runtimes.json` and its assets are next to `palmhook-setup.exe`, setup uses t
 
 ## Assemble release assets
 
-Build `palmhook-setup`, `palmhook-menu` and `palmhook-lua-mod` in release mode, then package them with the enabled runtime executables. Keep the output folder outside Git.
+The [Runtime builds workflow](../.github/workflows/runtime-builds.yml) produces a separate Windows ZIP for ScarlettPort and VIctory-NVIDIA. Each ZIP contains setup, a manifest for one runtime, the enabled executable and both companion DLLs. The workflow uploads the ZIPs as Actions artifacts for review before attaching them to a GitHub release.
+
+For a local package, build `palmhook-setup`, `palmhook-menu` and `palmhook-lua-mod` in release mode. Run the packager once for each runtime with its own output folder. Keep the output outside Git.
 
 ```powershell
 python -I tools/make_release_folder.py --out "<release folder>" `
   --runtime scarlettport "enabled=<adapted scarlett.exe>" `
-  --runtime victory-nvidia "enabled=<adapted victory.exe>" `
   --mod target/release/palmhook_menu.dll `
   --mod target/release/palmhook_lua.dll `
   --setup target/release/palmhook-setup.exe
@@ -41,6 +42,8 @@ python -I tools/make_release_folder.py --out "<release folder>" `
 [Runtime presets](runtime-presets.json) pin upstream releases, their original executable hashes and adapter commits. Use the pinned hash only when the enabled build comes from the corresponding upstream source plus the adapter. For a different original executable, supply `original=<path>` or `original-sha256=<hash>` and set the matching executable name, version and upstream commit. See [make_release_folder.py](../tools/make_release_folder.py) for custom runtimes and builds that already include the host.
 
 ## Manifest fields
+
+For an independent runtime that already implements the companion ABI, follow the [mods-only packaging example](../docs/install/other-forks.md#package-a-private-or-independent-runtime).
 
 | Field | Meaning |
 | --- | --- |

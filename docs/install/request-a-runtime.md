@@ -18,4 +18,4 @@ Get-FileHash "<original runtime exe>" -Algorithm SHA256
 
 The hash lets setup match your executable with the right build. The repository and revision let us check whether the adapter can be built from public source. If you can test a build, include your GPU and Windows version. If an existing adapter breaks, include the steps and console output as text. Keep executables, game files and screenshots out of the report.
 
-If you maintain a runtime, see [Other runtimes](other-forks.md) for the four integration points. A runtime with the Palmhook host built in can use setup to install just the mods and launcher.
+If you maintain a runtime, see [Add Palmhook to a runtime](other-forks.md). The guide covers independent projects and shows how to package the mods and launcher for private testers.

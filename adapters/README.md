@@ -17,7 +17,7 @@ The build script checks the pinned commit, applies the patch to a clean disposab
 
 The standalone enabled executables are installed beside their matching upstream executables. Keep the upstream runtime's D3D12 Agility SDK and optional graphics libraries available in the locations required by that runtime. No proprietary game files are needed to compile either adapter.
 
-The [Runtime builds workflow](../.github/workflows/runtime-builds.yml) runs both pinned builds, then uses [make_release_folder.py](../tools/make_release_folder.py) to assemble the installer test folder with the enabled executables, menu, Lua companion and installer. The original executable hashes in [the presets](../installer/runtime-presets.json) come from the upstream releases linked above. The workflow uploads artifacts for review.
+The [Runtime builds workflow](../.github/workflows/runtime-builds.yml) runs both pinned builds and packages each one in its own Windows ZIP with setup, the menu and the Lua companion. The original executable hashes in [the presets](../installer/runtime-presets.json) come from the upstream releases linked above. The workflow uploads the ZIPs for review.
 
 ## Test the mapped title image
 

@@ -1,5 +1,5 @@
-# Build the two pinned runtime adapters and assemble an installer test folder.
-# Dispatch this workflow from Actions. It uploads artifacts only.
+# Build the two pinned runtime adapters and assemble separate release ZIPs.
+# Dispatch this workflow from Actions to produce the ZIPs for review.
 name: Runtime builds
 
 on:
@@ -56,7 +56,7 @@ jobs:
           if-no-files-found: error
 
   package:
-    name: Assemble the installer test folder
+    name: Package the Windows downloads
     needs: build
     runs-on: windows-latest
     steps:
@@ -76,11 +76,13 @@ jobs:
       - name: Build Palmhook companions and installer
         run: cargo build --release --locked --target x86_64-pc-windows-msvc -p palmhook-menu -p palmhook-lua-mod -p palmhook-setup
 
-      - name: Check runtime provenance and assemble the folder
+      - name: Check runtime provenance and create one ZIP per runtime
         shell: pwsh
         run: |
           $presets = Get-Content -Raw installer/runtime-presets.json | ConvertFrom-Json
-          $spec = foreach ($runtime in 'scarlettport', 'victory-nvidia') {
+          $binaries = 'target/x86_64-pc-windows-msvc/release'
+          New-Item -ItemType Directory -Path release-assets | Out-Null
+          foreach ($runtime in 'scarlettport', 'victory-nvidia') {
             $inputDir = "runtime-inputs/runtime-$runtime"
             $build = Get-Content -Raw "$inputDir/build.json" | ConvertFrom-Json
             $exe = "$inputDir/$($build.executable)"
@@ -91,15 +93,16 @@ jobs:
                 -or $build.adapter_sha256 -ne $patchSha -or $build.sha256 -ne $sha) {
               throw "Build receipt mismatch for $runtime."
             }
-            '--runtime', $runtime, "enabled=$exe"
+            $folder = "release-folders/$runtime"
+            python -I tools/make_release_folder.py --out $folder --runtime $runtime "enabled=$exe" `
+              --mod "$binaries/palmhook_menu.dll" --mod "$binaries/palmhook_lua.dll" `
+              --setup "$binaries/palmhook-setup.exe"
+            if ($LASTEXITCODE -ne 0) { throw "Packaging failed for $runtime." }
+            Compress-Archive -Path "$folder/*" -DestinationPath "release-assets/Palmhook-$runtime-Windows-x64.zip"
           }
-          $binaries = 'target/x86_64-pc-windows-msvc/release'
-          python -I tools/make_release_folder.py --out release-folder @spec `
-            --mod "$binaries/palmhook_menu.dll" --mod "$binaries/palmhook_lua.dll" `
-            --setup "$binaries/palmhook-setup.exe"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: palmhook-installer-test-folder
-          path: release-folder/
+          name: palmhook-windows-release-assets
+          path: release-assets/*.zip
           if-no-files-found: error

@@ -21,7 +21,7 @@ Palmhook is a modding kit for the Xbox build of GTA VI (1.0.2.1) running on PC t
 
 ## Runtime maintainers
 
-- [Other runtimes](install/other-forks.md): merge the adapter's four integration points.
+- [Add Palmhook to a runtime](install/other-forks.md) covers shared-host integration, implementing the companion ABI and packaging for private testers.
 
 ## Everyone
 

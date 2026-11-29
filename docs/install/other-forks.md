@@ -1,19 +1,22 @@
-# Other runtimes
+# Add Palmhook to a runtime
 
-This page is for maintainers of other PC runtimes for the Xbox build, such as other forks of the VIctory lineage. If you want to play on a runtime Palmhook does not support, see [Request a runtime](request-a-runtime.md).
+Palmhook works through a Windows x64 companion ABI. A runtime built from scratch can use the same menu and Lua DLLs as ScarlettPort and VIctory-NVIDIA. The current companions target the Xbox 1.0.2.1 game executable. Players looking for a build can [request a runtime](request-a-runtime.md).
 
-The short version: merge the adapter into your runtime. It is four small integration points and it is off by default. With no `mods` folder and no hook setting, your runtime behaves exactly as before. After that, the Palmhook installer only adds mods; it never needs to patch your runtime.
+## Choose an integration path
 
-## What you merge
+- **Use the shared Rust host.** Link `palmhook-host` for the script hook, native dispatch and companion loading. If your renderer uses D3D12, link `palmhook-overlay-d3d12` for drawing. Both crates are GPL-3.0-or-later.
+- **Implement the companion ABI in your runtime.** Use this path if you already have a script tick or mod loader, use another language, or want to own the integration. Any graphics backend that can composite the ABI's RGBA8 overlays can draw the menu.
 
-Your runtime depends on two crates from this repository:
+## Use the shared host
+
+Check out Palmhook beside your runtime and add path dependencies. Adjust the paths relative to your manifest and pin the Palmhook source revision in your build.
 
 ```toml
-palmhook-host = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
-palmhook-overlay-d3d12 = { git = "https://github.com/ifBars/palmhook", tag = "v0.1.0" }
+palmhook-host = { path = "../palmhook/crates/palmhook-host" }
+palmhook-overlay-d3d12 = { path = "../palmhook/crates/palmhook-overlay-d3d12" }
 ```
 
-Both are GPL-3.0-or-later and take no workspace inheritance, so they build inside your workspace. Then add the four points below. The ScarlettPort and VIctory-NVIDIA patches in [`adapters/`](../../adapters/README.md) are complete examples: about 430 to 500 lines each, most of them tests.
+The existing [adapter patches](../../adapters/README.md) show where the reference runtimes call each of the four integration points below.
 
 ### 1. Install and shut down
 
@@ -68,6 +71,8 @@ Each check is an atomic load. See `gameinput.rs` in either patch.
 A small crate that names your runtime and its settings prefix:
 
 ```rust
+use palmhook_host::abi;
+
 pub const HOST: palmhook_host::HostInfo = palmhook_host::HostInfo {
     name: "MyRuntime",                       // shown to mods
     version: env!("CARGO_PKG_VERSION"),
@@ -84,6 +89,16 @@ pub use palmhook_host::shutdown;
 
 Set only the capability bits you wired up. A mod that sees no overlay bit does not draw. Settings are read as `PALMHOOK_<NAME>` first, then with your prefix.
 
+## Implement the companion ABI yourself
+
+Use the [ABI v3 layouts and callbacks](../companion-abi.md) as the contract. Build the host around your existing map, tick and presentation paths.
+
+1. Map the supported game image and compute the BLAKE3 of the original executable before your loader modifies it. Pass the mapped address, size and original digest in the host record. The companions read the mapped bytes and verify the wrapper signatures before calling them. This requires an image the DLL can read directly in the same Windows process.
+2. Load the companion DLLs and call `vi_companion_init_v3`. Keep each host record and its identity strings alive. Validate the returned version and size and handle a null return as a declined load.
+3. Dispatch the companion's `tick` on a game script thread, at most once per change of the game timer. Implement `call_wrapper` with the ABI's argument and result cells and return its defined error codes outside a valid tick. Translate the wrapper RVA using the mapped base and validate it before dispatch.
+4. Start with read-only native calls. To support the full menu, implement overlay submission, report the presented size, and filter captured keyboard and controller input. Advertise the capabilities you implemented. If you support the Lua companion without an overlay, use its log for the self-test result.
+5. Call `shutdown` after ticks stop and before unloading the DLLs. Release the companion's overlays and captured inputs.
+
 ## How the game build is identified
 
 | Hash | Value | Used by |
@@ -97,9 +112,29 @@ Before patching, the host also compares the bytes at its two hook sites with the
 
 1. `cargo check --workspace --all-targets` in your runtime, and your own test suite.
 2. With no `mods` folder and no settings: the runtime behaves exactly as before.
-3. With a bad `<PREFIX>SCRIPT_HOOK` value: the launch stops with an error naming the variable.
-4. The real-image test (`tests/real_image.rs` in either patch): with `<PREFIX>TEST_TITLE_EXE` and `<PREFIX>TEST_COMPANION` set, it maps your executable with your loader, installs the hook without running title code, and checks that the companion verified all 1,191 wrappers and saw your runtime's name. Unset, it skips.
-5. The overlay test (`modlayer.rs`, under your diagnostics feature if you have one) draws on a WARP device and reads the pixels back.
-6. In game, read-only first: start with `<PREFIX>SCRIPT_HOOK=observe` and check the hook receipt, then the mod menu without `VI_COMPANION_MUTATION`, then with it.
+3. If you use the shared host, check that an invalid `<PREFIX>SCRIPT_HOOK` value reports the variable in its error.
+4. With your runtime's loader, map the game executable and initialize the companion. Check that it reports your runtime's name and 1,191 verified wrappers with zero failures before the first tick. The `tests/real_image.rs` files in the adapter patches show how to do this with the shared host.
+5. For D3D12, use the WARP readback test in the adapter as a reference. For another renderer, verify that it composites and clears a test overlay.
+6. If you use the shared host, start with `<PREFIX>SCRIPT_HOOK=observe` and check the hook receipt. For the mod checks, enable normal ticking and leave `VI_COMPANION_MUTATION` unset.
 
-Open a pull request here to list your runtime in the support table and the installer manifest, with the evidence from these steps.
+7. Install the [Lua self-test](../lua.md) and set `PALMHOOK_LUA_LOG` to a fresh file. On the supported game build with the full host, expect `SELFTEST DONE 21/21`. Confirm the text appears in the game window when the host supports overlays. Open the menu with F4 and check that captured keys stay out of the game.
+
+## Package a private or independent runtime
+
+Once your runtime implements the ABI, build and distribute it through your own project. For local testing or private distribution, make a mods-only package. Set `original` to the executable you already give testers with the companion host built in. The packager reads its SHA-256, and setup matches that hash and filename.
+
+From the Palmhook checkout, build the installer and companions, then assemble a release folder. Replace the executable path, name and version with your own.
+
+```powershell
+cargo build --locked --release -p palmhook-setup -p palmhook-menu -p palmhook-lua-mod
+python -I tools/make_release_folder.py --out "../my-runtime-palmhook" `
+  --runtime custom "runtime=My Runtime" "version=1.2.3" `
+    "executable=my-runtime.exe" "original=../my-runtime/dist/my-runtime.exe" `
+  --mod target/release/palmhook_menu.dll `
+  --mod target/release/palmhook_lua.dll `
+  --setup target/release/palmhook-setup.exe
+```
+
+ZIP the contents of that folder. With the manifest beside setup, testers can drag their runtime executable onto setup and install offline. Setup adds the menu, Lua companion and a launcher alongside the executable. If your runtime requires specific launch arguments, pass them to `Play with Palmhook.cmd` or use your project's existing launcher. Recreate the manifest when the executable changes. See the [installer guide](../../installer/README.md) for dry runs and the option to ship a separate Palmhook-enabled executable.
+
+Private projects can use this workflow with their own builds and distribution. If you want a publicly reproducible adapter listed by Palmhook, share the public source revision and relevant test results through the [runtime support request](request-a-runtime.md).

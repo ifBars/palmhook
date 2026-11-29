@@ -8,7 +8,7 @@ Palmhook is an open-source modding kit for the Xbox build of GTA VI (version 1.0
 | --- | --- |
 | ScarlettPort 0.5.7 with the Palmhook adapter | The mod menu runs in game. God mode, doors, sweat and wetness were watched working in play. |
 | VIctory-NVIDIA with the Palmhook adapter | The mod menu opens, draws over Story and accepts navigation input. The adapter verified all 1,191 wrappers on the mapped game image. |
-| Other runtimes of the VIctory lineage | Not supported yet. [Porting the adapter](docs/install/other-forks.md) is four small integration points. |
+| Independent runtimes and other forks | Runtime maintainers can add the shared host or implement the companion ABI. [Integration guide](docs/install/other-forks.md) |
 
 The SDK has 1,191 natives for this build: 278 written by hand and 913 generated. Each one passed a static check against the executable, an emulator run of its wrapper, and a check on the real mapped image. Those checks show that Palmhook calls each native correctly. They do not show what every native does in the game; see [Natives](docs/natives.md).
 
@@ -67,7 +67,7 @@ Start with [Your first mod](docs/first-mod.md), which builds [`templates/hello-m
 | --- | --- |
 | [Install on ScarlettPort](docs/install/scarlettport.md) | Getting mods running on ScarlettPort, and checking that they run |
 | [Install on VIctory-NVIDIA](docs/install/victory-nvidia.md) | The same for VIctory-NVIDIA |
-| [Other runtimes](docs/install/other-forks.md) | For runtime maintainers: the four integration points |
+| [Add Palmhook to a runtime](docs/install/other-forks.md) | Host integration, compatibility checks and packaging for independent runtimes |
 | [Your first mod](docs/first-mod.md) | Build, install and test `hello-mod` |
 | [Natives](docs/natives.md) | Names, types, the three checks, the generator and the limits |
 | [Mod menu](docs/mod-menu.md) | The menu's features and the natives behind them |

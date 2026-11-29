@@ -11,7 +11,7 @@ Palmhook checks the game executable by its hash. Any other game version is refus
 
 ## Install with palmhook-setup
 
-1. Close ScarlettPort. Download `palmhook-setup.exe` from the [releases page](https://github.com/ifBars/palmhook/releases) when available.
+1. Close ScarlettPort. Download and extract `Palmhook-scarlettport-Windows-x64.zip` from the [releases page](https://github.com/ifBars/palmhook/releases) when available.
 2. Drop the original `ScarlettPort-Runtime.exe` onto the installer. Setup matches its SHA-256 and installs `scarlett-palmhook.exe` beside it.
 3. In ScarlettPort's launcher, open **Settings → Runtime → Local build** and choose `scarlett-palmhook.exe`. If you launch from the command line, pass your usual arguments to `Play with Palmhook.cmd`.
 
