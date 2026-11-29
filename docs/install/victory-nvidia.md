@@ -9,6 +9,8 @@ You need:
 
 Palmhook checks the game executable by its hash. Any other game version is refused; the game then starts without mods.
 
+Setup also checks `victory.exe` by its hash. This Palmhook build is for VIctory-NVIDIA [v2026.11.29.01](https://github.com/trustno1-coder/VIctory-NVIDIA/releases/tag/v2026.11.29.01). VIctory-NVIDIA often publishes several releases a day, and each one needs its own Palmhook build, so keep that release's `victory.exe` for playing with mods.
+
 Using a different runtime? [Open a request for your runtime](request-a-runtime.md).
 
 ## Install with palmhook-setup
@@ -27,7 +29,7 @@ Running setup again updates or repairs the installation. To remove it, run `palm
    ```powershell
    git clone https://github.com/trustno1-coder/VIctory-NVIDIA.git
    cd VIctory-NVIDIA
-   git checkout 63b902fe1720a5188ee79d94a88c8de0470f6349
+   git checkout 829188e969ffd2907e5867c5d9aca29bd91cb1b6
    git apply <palmhook>\adapters\victory-nvidia\palmhook-adapter.patch
    cargo build --release
    ```
@@ -68,7 +70,11 @@ $env:VI_MOD_MENU_LOG = "$env:TEMP\palmhook-menu.jsonl"
 
 Each host setting can also be given as `PALMHOOK_<NAME>` (`PALMHOOK_MODS_DIR`, `PALMHOOK_SCRIPT_HOOK`, ...), which is read first. An empty value counts as unset.
 
-Unlike ScarlettPort's, this adapter also keeps captured mouse buttons from the game.
+Unlike ScarlettPort's, this adapter also keeps captured mouse buttons from the game, including keys that VIctory-NVIDIA's mouse-and-keyboard mode turns into pad input.
+
+## VIctory-NVIDIA's own mods folder
+
+Since v2026.11.29.01, VIctory-NVIDIA itself loads every DLL in `%LOCALAPPDATA%\victory\mods`. That folder is not Palmhook's `mods` folder. Do not put `palmhook_menu.dll`, `palmhook_lua.dll` or other Palmhook mods there: VIctory-NVIDIA would load them without Palmhook's host, so they would not run. In that release, any DLL in that folder also makes VIctory-NVIDIA skip its DLSS Frame Generation support check, as if MFG Unlocker were loaded.
 
 ## Check that it works
 
