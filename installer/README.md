@@ -30,7 +30,7 @@ If `runtimes.json` and its assets are next to `palmhook-setup.exe`, setup uses t
 
 ## Assemble release assets
 
-The [Runtime builds workflow](../.github/workflows/runtime-builds.yml) produces a separate Windows ZIP for ScarlettPort and VIctory-NVIDIA. Each ZIP contains setup, a manifest for one runtime, the enabled executable and both companion DLLs. The workflow uploads the ZIPs as Actions artifacts for review before attaching them to a GitHub release.
+The [Runtime builds workflow](../.github/workflows/runtime-builds.yml) produces a separate Windows ZIP for ScarlettPort and VIctory-NVIDIA. Each ZIP contains setup, a manifest for one runtime, the enabled executable and both companion DLLs. A manual run uploads test artifacts. To publish, land the version and its changelog entry on `main`, then push the matching `v<version>` tag. The tag run checks the archives and publishes them with a SHA-256 checksum file.
 
 For a local package, build `palmhook-setup`, `palmhook-menu` and `palmhook-lua-mod` in release mode. Run the packager once for each runtime with its own output folder. Keep the output outside Git.
 

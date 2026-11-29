@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0
 
-The first public release.
+The first public release of Palmhook, a modding kit for VIctory and compatible runtimes. Download the Windows ZIP for your runtime, extract it, and drag your existing runtime executable onto `palmhook-setup.exe`. See the [setup guide](https://github.com/ifBars/palmhook/blob/v0.1.0/installer/README.md).
 
 ### SDK (`palmhook`)
 
@@ -23,7 +23,7 @@ The first public release.
 - `palmhook-menu`: the trainer-style mod menu. Runs in game on ScarlettPort and VIctory-NVIDIA. Body shape preset values now load at run time from a `body-shapes.json` you generate from your own game files.
 - `templates/hello-mod`: the smallest useful mod.
 - Lua companions can load scripts from `mods/lua`. The terminal preview is available for development.
-- Windows setup supports exact-build detection, side-by-side installation, repair, uninstall and runtime support requests.
+- Windows setup supports exact-build detection, side-by-side installation, repair, uninstall and runtime support requests. Lua support comes bundled, and setup lets you skip the mod menu.
 - Tools: static check, wrapper emulator, native survey, generator, native index, reference data, body shapes, and the publishing check.
 - The website and its native explorer, built from the SDK catalog only.
 

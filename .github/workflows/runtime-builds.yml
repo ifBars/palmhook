@@ -1,12 +1,18 @@
 # Build the two pinned runtime adapters and assemble separate release ZIPs.
-# Dispatch this workflow from Actions to produce the ZIPs for review.
+# Dispatch from Actions for test ZIPs. Push a version tag to publish a release.
 name: Runtime builds
 
 on:
   workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read
+
+concurrency:
+  group: runtime-builds-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -76,6 +82,9 @@ jobs:
       - name: Build Palmhook companions and installer
         run: cargo build --release --locked --target x86_64-pc-windows-msvc -p palmhook-menu -p palmhook-lua-mod -p palmhook-setup
 
+      - name: Check publishing policy
+        run: python -I tools/check_publish_policy.py .
+
       - name: Check runtime provenance and create one ZIP per runtime
         shell: pwsh
         run: |
@@ -100,9 +109,56 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Packaging failed for $runtime." }
             Compress-Archive -Path "$folder/*" -DestinationPath "release-assets/Palmhook-$runtime-Windows-x64.zip"
           }
+          $sums = Get-ChildItem release-assets/*.zip | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
+          }
+          [IO.File]::WriteAllText((Join-Path (Get-Location) 'release-assets/SHA256SUMS.txt'), ($sums -join "`n") + "`n")
 
       - uses: actions/upload-artifact@v4
         with:
           name: palmhook-windows-release-assets
-          path: release-assets/*.zip
+          path: release-assets/
           if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: palmhook-windows-release-assets
+          path: release-assets
+      - name: Verify tag, notes and downloads
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          version = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
+          if os.environ["GITHUB_REF_NAME"] != f"v{version}":
+              raise SystemExit("Release tag must match the workspace version")
+          changelog = Path("CHANGELOG.md").read_text()
+          notes = re.search(rf"^## {re.escape(version)}\s*\n(.*?)(?=^## |\Z)", changelog, re.M | re.S)
+          if not notes or not notes[1].strip():
+              raise SystemExit(f"Missing release notes for {version}")
+          Path("release-notes.md").write_text(notes[1].strip() + "\n")
+          PY
+          cd release-assets
+          test -s Palmhook-scarlettport-Windows-x64.zip
+          test -s Palmhook-victory-nvidia-Windows-x64.zip
+          sha256sum --check SHA256SUMS.txt
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Palmhook $GITHUB_REF_NAME" \
+            --notes-file release-notes.md release-assets/*.zip release-assets/SHA256SUMS.txt
