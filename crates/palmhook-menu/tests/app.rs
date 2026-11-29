@@ -74,6 +74,26 @@ impl NativeBackend for FakeGame {
             },
         })
     }
+
+    fn invoke_with_outputs(
+        &mut self,
+        native: Native,
+        arguments: &[Value],
+        outputs: &mut [Value],
+    ) -> Result<Value, NativeError> {
+        for (slot, &kind) in outputs.iter_mut().zip(native.info().outputs) {
+            *slot = match kind {
+                ValueKind::Hash => Value::Hash(1),
+                ValueKind::Int => Value::Int(1),
+                ValueKind::Float => Value::Float(1.0),
+                ValueKind::Boolean => Value::Boolean(true),
+                ValueKind::Vector => Value::Vector(palmhook::Vector3::new(0.0, 0.0, 0.0)),
+                ValueKind::Entity => Value::Entity(EntityRef::NONE),
+                _ => return Err(NativeError::InvalidResult),
+            };
+        }
+        self.invoke(native, arguments)
+    }
 }
 
 /// A layer and, when shown, the picture's x, y, width and height.
@@ -538,6 +558,18 @@ fn reference_lists_give_weapons_and_spawn_characters() {
         panic!("{given:?}")
     };
     assert!(hashes::weapon_loadouts::ALL.iter().any(|e| e.1 == first));
+    // Around the give, the menu checks the weapon's spec and equips it.
+    let spec = palmhook::joaat("WEAPONSPEC_AUTORIFLE_ASSAULT_DEFAULT");
+    let checks = rig.called(Native::HasPedGotWeapon);
+    assert!(
+        checks.iter().any(|c| c[1] == Value::Hash(spec)),
+        "{checks:?}"
+    );
+    assert!(
+        rig.called(Native::SetCurrentPedWeapon)
+            .iter()
+            .any(|c| c[1] == Value::Hash(spec))
+    );
 
     rig.select("Give all weapons");
     rig.key(vk::NUMPAD5);

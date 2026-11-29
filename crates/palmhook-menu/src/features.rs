@@ -53,6 +53,15 @@ fn weapons() -> Vec<(&'static str, u32)> {
         .collect()
 }
 
+/// "WEAPONPRESET_SHOTGUN_PUMPACTION_STANDARD" -> "WEAPONSPEC_SHOTGUN_PUMPACTION_DEFAULT",
+/// the spec the weapon natives take for the preset a loadout gives.
+fn weapon_spec_name(preset: &str) -> String {
+    let core = preset
+        .trim_start_matches("WEAPONPRESET_")
+        .trim_end_matches("_STANDARD");
+    format!("WEAPONSPEC_{core}_DEFAULT")
+}
+
 /// "WEAPONPRESET_SHOTGUN_PUMPACTION_STANDARD" -> "Shotgun pumpaction".
 fn weapon_label(name: &str) -> String {
     let core = name
@@ -1046,12 +1055,30 @@ impl Features {
                 let list = weapons();
                 let (name, loadout) = list[index.min(list.len() - 1)];
                 let ped = n.player_ped_id()?;
-                let before = n.get_best_ped_weapon(ped)?;
+                // The loadout gives a preset; weapon natives take the matching
+                // spec: WEAPONPRESET_X_STANDARD -> WEAPONSPEC_X_DEFAULT.
+                let spec = joaat(&weapon_spec_name(name));
+                // The checks around the give are diagnostics for the receipt:
+                // a runtime without one of them still gives the weapon.
+                let had = n.has_ped_got_weapon(ped, spec).ok();
+                let held_before = n.get_current_ped_weapon(ped).ok().flatten();
                 n.give_loadout(ped, loadout)?;
-                let after = n.get_best_ped_weapon(ped)?;
+                let has = n.has_ped_got_weapon(ped, spec).ok();
+                if has == Some(true) {
+                    let _ = n.set_current_ped_weapon(ped, spec, true);
+                }
+                let held = n.get_current_ped_weapon(ped).ok().flatten();
+                let best = n.get_best_ped_weapon(ped).ok();
+                let hex = |w: Option<u32>| w.map_or("none".to_string(), |w| format!("{w:08X}"));
+                let owned = |o: Option<bool>| o.map_or("?", |o| if o { "yes" } else { "no" });
                 Ok(Some(format!(
-                    "Given: {} (best weapon {before:08X} -> {after:08X})",
-                    weapon_label(name)
+                    "Given: {} (spec {spec:08X} owned {}->{}, in hands {}->{}, best {})",
+                    weapon_label(name),
+                    owned(had),
+                    owned(has),
+                    hex(held_before),
+                    hex(held),
+                    hex(best),
                 )))
             }
             Event::Confirmed("spawn_character", index) => {
