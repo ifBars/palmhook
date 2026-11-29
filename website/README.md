@@ -22,6 +22,8 @@ The Rust examples in `examples/` are compiled by the SDK's `tests/website_exampl
 
 ## Native data and publishing
 
+GitHub Pages deploys the site from `main` through the [website workflow](../.github/workflows/pages.yml). The workflow builds without local evidence, runs the publish checks, and deploys `website/dist`.
+
 By default the explorer is built from the SDK catalog only. Two optional inputs add rows and evidence: `VI_NATIVE_INDEX` (an index of every wrapper the scripts call, from `tools/build_native_index.py`) and `VI_EMULATION_DIR` (emulator receipts). Both are derived from the game, so a build that used them is for your own use only. Never publish it.
 
 `publish-check.test.ts` guards `dist/`: only the site's own file types, no images or game media, no paths from the build machine, fonts with their licences, and game data that is names and hashes only. CI runs it after every build. See [docs/legal.md](../docs/legal.md).
