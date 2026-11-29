@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest a feature for the SDK, the mod menu, the tools or the docs.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Palmhook is for offline single-player play. Requests for online features, cheating tools or game files will be closed.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The problem or use, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposed approach
+      description: Natives involved, if you know them.
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else

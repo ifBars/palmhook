@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/ifBars/palmhook/discussions
+    about: Ask questions and share mods in GitHub Discussions.
+  - name: Security problem
+    url: https://github.com/ifBars/palmhook/security/advisories/new
+    about: Report a vulnerability privately.

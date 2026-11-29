@@ -1,0 +1,61 @@
+name: Bug report
+description: Something in Palmhook breaks. For a single native, use "Native not working".
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [FAQ](https://github.com/ifBars/palmhook/blob/main/docs/faq.md) first. Do not attach game files, screenshots or video of the game, or anything extracted from it.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - "Mod menu"
+        - "SDK"
+        - "Mod host or overlay (in a runtime)"
+        - "Adapter patch"
+        - "Tools"
+        - "Website or docs"
+        - "Other"
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Runtime and version
+      placeholder: ScarlettPort 0.5.7 with the Palmhook adapter
+  - type: input
+    id: palmhook
+    attributes:
+      label: Palmhook version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console output and receipts
+      description: The runtime's console lines (script hook, companion), and the hook and menu receipts if relevant. Remove your user name from paths.
+      render: text
+  - type: textarea
+    id: system
+    attributes:
+      label: System
+      description: Windows version, CPU, RAM, GPU and driver.
+    validations:
+      required: true
+  - type: checkboxes
+    id: policy
+    attributes:
+      label: Checks
+      options:
+        - label: I attached no game files, game screenshots or extracted game content.
+          required: true

@@ -1,0 +1,100 @@
+# Builds a Palmhook-enabled runtime: the upstream source at a tag or commit,
+# plus the adapter patch from adapters/<runtime>/. The installer downloads
+# these builds; their GPL source is the upstream source plus the patch.
+#
+# SKELETON: this workflow is not verified yet and may not run green. Each
+# runtime has its own build prerequisites (Windows SDK parts, D3D12 Agility
+# SDK files, submodules) that this file does not set up yet, and the release
+# asset layout is still to be decided (see installer/README.md). Run it by
+# hand from the Actions tab; it uploads a workflow artifact, not a release.
+name: Runtime builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      runtime:
+        description: Runtime to build
+        type: choice
+        options: [scarlettport, victory-nvidia]
+        required: true
+      upstream_ref:
+        description: Upstream tag or commit (default the adapter's base commit)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: palmhook
+
+      - name: Choose upstream
+        id: upstream
+        shell: pwsh
+        run: |
+          switch ("${{ inputs.runtime }}") {
+            "scarlettport"   { $repo = "ZigZagBoi1/ScarlettPort";       $base = "e47f23f49390fcf9741cd5af88ced88880c62659"; $ws = "engine"; $exe = "scarlett.exe" }
+            "victory-nvidia" { $repo = "trustno1-coder/VIctory-NVIDIA"; $base = "63b902fe1720a5188ee79d94a88c8de0470f6349"; $ws = ".";      $exe = "victory.exe" }
+          }
+          $ref = "${{ inputs.upstream_ref }}"
+          if (-not $ref) { $ref = $base }
+          "repo=$repo" >> $env:GITHUB_OUTPUT
+          "ref=$ref" >> $env:GITHUB_OUTPUT
+          "workspace=$ws" >> $env:GITHUB_OUTPUT
+          "exe=$exe" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.upstream.outputs.repo }}
+          ref: ${{ steps.upstream.outputs.ref }}
+          path: runtime
+          fetch-depth: 0
+
+      - name: Apply the adapter
+        working-directory: runtime
+        run: |
+          git apply --check ../palmhook/adapters/${{ inputs.runtime }}/palmhook-adapter.patch
+          git apply ../palmhook/adapters/${{ inputs.runtime }}/palmhook-adapter.patch
+
+      # Build against this checkout of Palmhook rather than the git tag, so
+      # the runtime and the host come from the same commit.
+      - name: Use this Palmhook checkout
+        shell: pwsh
+        working-directory: runtime/${{ steps.upstream.outputs.workspace }}
+        run: |
+          $palmhook = (Resolve-Path "$env:GITHUB_WORKSPACE/palmhook").Path -replace '\', '/'
+          Add-Content Cargo.toml "`n[patch.`"https://github.com/ifBars/palmhook`"]`npalmhook-host = { path = `"$palmhook/crates/palmhook-host`" }`npalmhook-overlay-d3d12 = { path = `"$palmhook/crates/palmhook-overlay-d3d12`" }`n"
+
+      - name: Install the runtime's toolchain
+        shell: pwsh
+        working-directory: runtime/${{ steps.upstream.outputs.workspace }}
+        run: |
+          if (Test-Path rust-toolchain.toml) {
+            $channel = (Select-String -Path rust-toolchain.toml -Pattern 'channel\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+            rustup toolchain install $channel --profile minimal
+          }
+
+      - name: Build
+        working-directory: runtime/${{ steps.upstream.outputs.workspace }}
+        run: cargo build --release
+
+      - name: Hash
+        id: hash
+        shell: pwsh
+        working-directory: runtime/${{ steps.upstream.outputs.workspace }}/target/release
+        run: |
+          $sha = (Get-FileHash ${{ steps.upstream.outputs.exe }} -Algorithm SHA256).Hash.ToLower()
+          "$sha  ${{ steps.upstream.outputs.exe }}" | Out-File -Encoding ascii SHA256SUMS
+          "sha256=$sha" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.runtime }}-palmhook-${{ steps.upstream.outputs.ref }}
+          path: |
+            runtime/${{ steps.upstream.outputs.workspace }}/target/release/${{ steps.upstream.outputs.exe }}
+            runtime/${{ steps.upstream.outputs.workspace }}/target/release/SHA256SUMS

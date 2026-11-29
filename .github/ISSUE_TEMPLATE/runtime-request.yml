@@ -1,0 +1,42 @@
+name: Runtime or adapter request
+description: Ask for Palmhook support in another runtime or runtime version, or report an adapter problem.
+title: "[runtime] "
+labels: ["runtime"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Palmhook supports runtimes through a small adapter (see [Other runtimes](https://github.com/ifBars/palmhook/blob/main/docs/install/other-forks.md)). Runtime maintainers are welcome to merge it directly.
+        We cannot help anyone obtain the game or a runtime.
+  - type: input
+    id: runtime
+    attributes:
+      label: Runtime
+      placeholder: Name and repository URL
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version, tag or commit
+    validations:
+      required: true
+  - type: input
+    id: sha
+    attributes:
+      label: SHA-256 of the runtime executable
+      description: "PowerShell: Get-FileHash <exe> -Algorithm SHA256"
+  - type: dropdown
+    id: maintainer
+    attributes:
+      label: Are you a maintainer of this runtime?
+      options:
+        - "No"
+        - "Yes"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Does it derive from ScarlettPort or the VIctory lineage? Anything known about its loader, presenter or input layer.

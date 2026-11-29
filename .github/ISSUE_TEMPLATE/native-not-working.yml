@@ -1,0 +1,93 @@
+name: Native not working
+description: A native does nothing, the wrong thing, or fails.
+title: "[native] NAME: "
+labels: ["native"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. [Reporting native issues](https://github.com/ifBars/palmhook/blob/main/docs/reporting-native-issues.md) explains how to capture a native trace and the receipts.
+        Do not attach game files, screenshots or video of the game, or anything extracted from it. Describe what you saw in words.
+  - type: input
+    id: native
+    attributes:
+      label: Native name and hash
+      placeholder: SET_ENTITY_HEALTH 0x...
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Runtime and version
+      placeholder: ScarlettPort 0.5.7 with the Palmhook adapter
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Game build hash
+      description: The `build` field of the hook receipt (SCARLETT_SCRIPT_HOOK_LOG or VICTORY_SCRIPT_HOOK_LOG).
+      placeholder: b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Mod and SDK version
+      description: Your mod (or palmhook-menu) and the Palmhook tag or commit it was built with.
+      placeholder: palmhook-menu, Palmhook v0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: call
+    attributes:
+      label: The call
+      description: The arguments you passed, as code or as the trace's `args`.
+      render: rust
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What the game did. "Nothing visible" is a useful answer.
+    validations:
+      required: true
+  - type: textarea
+    id: receipt
+    attributes:
+      label: Trace and receipt excerpt
+      description: The PALMHOOK_TRACE_NATIVES line(s) for the call, and the `init` line of the menu or companion receipt.
+      render: json
+    validations:
+      required: true
+  - type: dropdown
+    id: mutation
+    attributes:
+      label: Mutation (VI_COMPANION_MUTATION=1)
+      options:
+        - "On"
+        - "Off"
+        - "Tried both"
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: System
+      description: Windows version, GPU and driver.
+  - type: checkboxes
+    id: policy
+    attributes:
+      label: Checks
+      options:
+        - label: I attached no game files, game screenshots or extracted game content.
+          required: true
+        - label: I searched existing issues for this native.
+          required: true
