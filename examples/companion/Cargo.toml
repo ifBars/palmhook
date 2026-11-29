@@ -1,0 +1,24 @@
+[package]
+name = "palmhook-companion"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+description = "In-title companion DLL: Palmhook natives, story co-op and the multiplayer client"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+palmhook = { path = "../../crates/palmhook" }
+# Not part of this repository yet: the companion builds only beside the
+# Palmhook multiplayer and story co-op sources. See README.md.
+palmhook-multiplayer = { path = "../multiplayer" }
+palmhook-story-coop = { path = "../story-coop", features = ["game"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_XboxController"] }
+
+[profile.release]
+panic = "abort"
