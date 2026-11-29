@@ -115,7 +115,7 @@ Before patching, the host also compares the bytes at its two hook sites with the
 1. `cargo check --workspace --all-targets` in your runtime, and your own test suite.
 2. With no `mods` folder and no settings: the runtime behaves exactly as before.
 3. If you use the shared host, check that an invalid `<PREFIX>SCRIPT_HOOK` value reports the variable in its error.
-4. With your runtime's loader, map the game executable and initialize the companion. Check that it reports your runtime's name and 1,191 verified wrappers with zero failures before the first tick. The `tests/real_image.rs` files in the adapter patches show how to do this with the shared host.
+4. With your runtime's loader, map the game executable and initialize the companion. Check that it reports your runtime's name and 1,430 verified wrappers with zero failures before the first tick. The `tests/real_image.rs` files in the adapter patches show how to do this with the shared host.
 5. For D3D12, use the WARP readback test in the adapter as a reference. For another renderer, verify that it composites and clears a test overlay.
 6. If you use the shared host, start with `<PREFIX>SCRIPT_HOOK=observe` and check the hook receipt. For the mod checks, enable normal ticking and leave `VI_COMPANION_MUTATION` unset.
 

@@ -19,8 +19,14 @@
 //! 16-byte-aligned cells on its own stack for the duration of one call and
 //! puts the address of the cells a spec names (`Put::Out`) in the argument
 //! cell. The wrapper runs synchronously on the calling thread, so the
-//! scratch outlives every write. After the call the result kind decodes the
-//! outputs from the scratch, in layout order.
+//! scratch outlives every write. After the call the outputs are decoded from
+//! the scratch in layout order: by the result kind for a ground probe, and
+//! otherwise as the native's declared [`NativeInfo::outputs`](crate::NativeInfo).
+//!
+//! Natives that take a handle by reference (`DELETE_PED(&ped)`,
+//! `REMOVE_BLIP(&blip)`) get the logical argument copied into the scratch
+//! and its address in the cell (`Put::Ref`). Whatever the wrapper writes
+//! back there, such as a cleared handle, is discarded.
 
 use std::collections::HashMap;
 use std::io::Write as _;
@@ -81,6 +87,10 @@ enum Put {
     /// `slot..slot + cells`, which the wrapper writes through. Two-cell
     /// outputs start on an even slot so the address is 16-byte aligned.
     Out(u8, u8),
+    /// Next logical argument, encoded into the scratch at `slot` (two cells
+    /// for a handle or vector, on an even slot), and a whole cell holding
+    /// its address. The wrapper reads it and may write it back.
+    Ref(u8),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -112,7 +122,7 @@ macro_rules! spec {
     };
 }
 
-use Put::{Arg, F32, I32, Int, Out, Packed};
+use Put::{Arg, F32, I32, Int, Out, Packed, Ref};
 
 /// Profiled wrappers for Xbox 1.0.2.1. Constant arguments copy the values the
 /// title's own scripts pass for the same job, found by surveying their call
@@ -423,6 +433,8 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetSirenWithNoDriver, 0x4691430DE010F97C, 0x04BF9430, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     // GET_BEST_PED_WEAPON(ped, 0, 1): 825 of 873 calls.
     spec!(GetBestPedWeapon, 0x7477751D7B7C1671, 0x04A821A0, 4 -> 1, [0x00: Arg, 0x10: Int(0), 0x18: Int(1)]),
+    // GET_CURRENT_PED_WEAPON(ped, &weapon, 0, 0): the form in every sampled call.
+    spec!(GetCurrentPedWeapon, 0x465FE2ABC5781BB4, 0x04A82950, 5 -> 1, [0x00: Arg, 0x10: Out(0, 1), 0x18: Int(0), 0x20: Int(0)]),
     spec!(IsWeaponAGun, 0x114246A28FA41D68, 0x04A8AE30, 1 -> 1, [0x00: Arg]),
     spec!(IsWeaponMeleeWeapon, 0x2BDFBF256A6C7C23, 0x04A8B250, 1 -> 1, [0x00: Arg]),
     // GET_WANTED_SCORE(player): the same two-cell player argument as GET_PLAYER_WANTED_LEVEL.
@@ -488,14 +500,20 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     // hit flag (`movzx`). A non-finite position returns 0 and writes nothing.
     spec!(GetGroundZAndNormalFor3dCoord, 0x9CE61954D5D63565, 0x03E85910, 4 -> 1, [0x00: Arg, 0x10: Out(0, 1), 0x18: Out(2, 2)]),
     // generated: gen_named_natives.py (begin)
+    spec!(ActivateAudioSlowmoMode, 0x45D148872FEFFA2D, 0x04BF0730, 1 -> 0, [0x00: Arg]),
     spec!(ActivatePhysics, 0x0F1DF8CF8EFCEE52, 0x044FBB70, 2 -> 0, [0x00: Arg]),
+    spec!(AddEntityToAudioMixGroup, 0x6601767FEAC68C54, 0x04BF0A10, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(AddExplosionWithUserVfx, 0xC5985661AC45DA60, 0x03C048A0, 8 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg]),
     spec!(AddFleeTargetPed, 0x7DB69A82C6DC136A, 0x044BCA00, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(AddOwnedExplosion, 0x9B2B2FE927B56E85, 0x03C04BB0, 9 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg]),
+    spec!(AddPedToConversation, 0xBBC6A9186A260B43, 0x04BF0B50, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg]),
+    spec!(AddPetrolTrailDecalInfo, 0x2FC2D1758CCAB049, 0x03C049B0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(AddVegModifierSphere, 0xA88BA18B05AF086D, 0x03C05190, 7 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg]),
     spec!(AllowMotionBlurDecay, 0xD1FA2EF6BD12A94F, 0x03CCD830, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(AnimpostfxIsPreloadingByStackhash, 0x64792738A6157FF8, 0x03C0EDD0, 1 -> 1, [0x00: Arg]),
     spec!(AnimpostfxStopAll, 0xB39B02DE99A9F5F2, 0x03C17330, 0 -> 0, []),
+    spec!(AreAllNavmeshRegionsLoaded, 0xE6B5C5157BEA26A4, 0x04BC6A80, 0 -> 1, []),
+    spec!(AssistedMovementSetRouteProperties, 0x48E9D1E42AFFD287, 0x04A7ED80, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(AttachCamToEntity, 0x904F5A6D023F2080, 0x03CCD8E0, 6 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg, 0x28: Arg]),
     spec!(AttachCamToPedBone, 0xB3FCDB35203E1B5B, 0x03CCD950, 7 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg, 0x20: Arg, 0x30: Arg]),
     spec!(AudioIsMusicPlaying, 0xB01105C17BA003C5, 0x04BF5880, 0 -> 1, []),
@@ -507,6 +525,7 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(BusyspinnerIsOn, 0x209EC5DE7DC4084E, 0x044C0070, 0 -> 1, []),
     spec!(BusyspinnerOff, 0xF157B2F9A70BBE46, 0x044BCCC0, 0 -> 0, []),
     spec!(CanPedInCombatSeeTarget, 0x9EF2F8DE152BD21C, 0x04BC71C0, 4 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(CanPedSeePedCached, 0x7D27C5CF626B8C34, 0x04BC73B0, 4 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(ChalIsGoalActive, 0x68691478FB253C6D, 0x03CCDF30, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(ClearConversationHistory, 0xE34E91B0CC2AE07F, 0x04BF2900, 0 -> 0, []),
     spec!(ClearEntityLastDamageEntity, 0xB23102F044E65382, 0x03C063A0, 2 -> 0, [0x00: Arg]),
@@ -514,18 +533,39 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(ClearFocus, 0x1B6C104179335083, 0x0445C750, 0 -> 0, []),
     spec!(ClearHdArea, 0xB1AD8D7227C4DDBC, 0x0445CE50, 0 -> 0, []),
     spec!(ClearPedBloodDamageByZone, 0xABF7260BA91C4873, 0x04BC7C20, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(ClearPedDamageDecalByZone, 0x1033B5D5ADC38651, 0x04BC7D10, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(ClearPedSecondaryTask, 0x06DF28F8E8931309, 0x044BD4D0, 2 -> 0, [0x00: Arg]),
     spec!(ClearRoomForEntity, 0x4035EC575E89D2A4, 0x03E83270, 2 -> 0, [0x00: Arg]),
+    spec!(ClearSequenceTask, 0x63B77273C7BEBDD1, 0x044BD710, 1 -> 0, [0x00: Ref(0)]),
     spec!(CloseSequenceTask, 0x619C9F34C618D436, 0x044BD930, 1 -> 0, [0x00: Arg]),
     spec!(CountPedsInCombatWithTarget, 0x72FB8748ABF848D7, 0x03CCFA70, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(CountPedsInCombatWithTargetWithinRadius, 0xF54FF834CC94C2DF, 0x03CCF9C0, 6 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(CreateCamera, 0x15B993B9A8320786, 0x03CCFE80, 2 -> 1, [0x00: Arg, 0x08: Arg]),
+    spec!(CreateCameraWithParams, 0xD81D29F467466460, 0x03CCFEE0, 8 -> 1, [0x00: Arg, 0x08: Arg, 0x18: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg]),
     spec!(CreateItemset, 0xCCDFF9A55E50E9F7, 0x03E83890, 1 -> 1, [0x00: Arg]),
     spec!(CreateModelHide, 0x04C3BBD9F967B74C, 0x03C06BC0, 6 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
+    spec!(CreateNewScriptedConversation, 0xA8D551A92D36E5F4, 0x04BF3360, 1 -> 1, [0x00: Arg]),
     spec!(CreateTrackedPoint, 0xA839634604BFA34C, 0x03C06E50, 0 -> 1, []),
     spec!(CreateVolumeAggregate, 0x2ED60EF9A6090A3E, 0x04A802E0, 0 -> 1, []),
     spec!(DatabindingReadInt, 0x7DA68AEDA8F87B28, 0x044CCE30, 1 -> 1, [0x00: Arg]),
+    spec!(DeactivateAudioSlowmoMode, 0x4CD9D3A92239CA2A, 0x04BF3490, 1 -> 0, [0x00: Arg]),
+    spec!(DeactivateInteriorEntitySet, 0xF85AE000CC47E5D3, 0x03E93140, 3 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
+    spec!(DecorExistOn, 0xCB9B2320262E3240, 0x03CDA370, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(DecorGetBool, 0x8E544E68210C0E4F, 0x03CDA3D0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(DecorGetInt, 0x889D0264BB249D8D, 0x03CDA430, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(DecorIsRegisteredAsType, 0x3F960D8D8DCAAD87, 0x03CDA590, 2 -> 1, [0x00: Arg, 0x08: Arg]),
+    spec!(DecorRegister, 0xB1C3C94CF4DAC29B, 0x03CDA690, 2 -> 0, [0x00: Arg, 0x08: Arg]),
+    spec!(DecorRemove, 0x85F775E2D4580A78, 0x03CDA720, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(DecorSetBool, 0x64E3C88D01D91B9F, 0x03CDA1B0, 4 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
+    spec!(DecorSetInt, 0xAD59F6F01770B280, 0x03CDA220, 4 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
+    spec!(DecorSetString, 0x00850203F98E3E5C, 0x03CDA300, 4 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(DeleteAllTrains, 0x7A0E80085CEDF5EC, 0x04A804A0, 0 -> 0, []),
+    spec!(DeleteEntity, 0x42E65B68B32C7387, 0x03C06FF0, 1 -> 0, [0x00: Ref(0)]),
     spec!(DeleteIncident, 0x9551F511A302F0F2, 0x03E83AB0, 1 -> 0, [0x00: Arg]),
+    spec!(DeleteMissionTrain, 0xF8174A8FF2C9CF04, 0x04A804E0, 1 -> 0, [0x00: Ref(0)]),
+    spec!(DeleteObject, 0x78DD3D9C6CE6EBD9, 0x04C12DE0, 1 -> 0, [0x00: Ref(0)]),
+    spec!(DeletePed, 0x066C9A3A33F10EBF, 0x04BC9280, 1 -> 0, [0x00: Ref(0)]),
+    spec!(DeleteVehicle, 0x73B58F071DF56F62, 0x04A80530, 1 -> 0, [0x00: Ref(0)]),
     spec!(DeleteVolume, 0xA3B9C5ACBC079810, 0x04A80580, 1 -> 0, [0x00: Arg]),
     spec!(DestroyCam, 0x2802AEBAB1981F49, 0x03CD00E0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(DestroyItemset, 0xEFAB646D8ED43960, 0x03E83B00, 1 -> 0, [0x00: Arg]),
@@ -536,19 +576,25 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(DisableEntitymask, 0x5C23C2F2A366875D, 0x03C072F0, 0 -> 0, []),
     spec!(DisablePedInjuredOnGroundBehaviour, 0x31DD415D8CC3782B, 0x04BC9660, 2 -> 0, [0x00: Arg]),
     spec!(DisablePedPainAudio, 0x6BF04F17565BE3E1, 0x04BF8BC0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(DoesAnimDictExist, 0xF280EAF2AC80BB34, 0x04468BB0, 1 -> 1, [0x00: Arg]),
     spec!(DoesBlipExist, 0xBF7F4C4E327D05E8, 0x044BDB20, 1 -> 1, [0x00: Arg]),
     spec!(DoesCamExist, 0x89B028FBEAC52BA8, 0x03CD0250, 1 -> 1, [0x00: Arg]),
+    spec!(DoesEntityBelongToThisScript, 0x341ECCCD9DD4E67F, 0x03C074B0, 2 -> 1, [0x00: Arg]),
     spec!(DoesEntityHaveDrawable, 0x5650E9B5DFB780F2, 0x03C07570, 2 -> 1, [0x00: Arg]),
     spec!(DoesEntityHavePhysics, 0x4D5F4AE35AED4C0E, 0x03C075F0, 2 -> 1, [0x00: Arg]),
+    spec!(DoesNavmeshBlockingObjectExist, 0xB4ECDC66F1514F24, 0x04BC9840, 1 -> 1, [0x00: Arg]),
     spec!(DoesParticleFxLoopedExist, 0x9E1770D5622A500A, 0x03C07810, 1 -> 1, [0x00: Arg]),
     spec!(DoesPickupExist, 0x52BF8B2E503E358A, 0x04C12F20, 2 -> 1, [0x00: Arg]),
     spec!(DoesPickupObjectExist, 0x0825515C26104924, 0x04C12F80, 2 -> 1, [0x00: Arg]),
+    spec!(DoesPlayerVehHaveRadio, 0x0045375EEF69681D, 0x04BF3610, 0 -> 1, []),
     spec!(DoesScriptWithNameHashExist, 0x609D7D7B5CB1768B, 0x04468C70, 1 -> 1, [0x00: Arg]),
     spec!(DoesStreamedTxdExist, 0x883D2D2F45FE9C4D, 0x044BDB80, 1 -> 1, [0x00: Arg]),
     spec!(DoesVolumeExist, 0x124CCD5C6D5872F4, 0x04A811A0, 1 -> 1, [0x00: Arg]),
+    spec!(DoorSystemGetIsPhysicsLoaded, 0x03F702CB2068322B, 0x03CD02B0, 1 -> 1, [0x00: Arg]),
     spec!(DrawLightWithRange, 0xF206D80B2D261FB3, 0x03C07A90, 7 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg]),
     spec!(EnableAmbientRoadPopulation, 0x1ADD715E436F420B, 0x044FE670, 0 -> 0, []),
     spec!(EnableEntitymask, 0x85AB03EB0552DC21, 0x03C07E50, 0 -> 0, []),
+    spec!(EnableStallWarningSounds, 0x9808304D3EA6F829, 0x04BF38D0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(EndPetrolTrailDecals, 0x6CC0C4A9F1ED9551, 0x03C07F80, 0 -> 0, []),
     spec!(EventsUiIsPending, 0x9C0D08DD9812A586, 0x044CC5C0, 1 -> 1, [0x00: Arg]),
     spec!(EventsUiPopMessage, 0x0B7137C67175DC96, 0x044CCC00, 1 -> 0, [0x00: Arg]),
@@ -556,18 +602,23 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(FindAllAttachedCarriableEntities, 0xC5BC713F4A53174D, 0x04BC9CC0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(FixObjectFragment, 0xB83742EA063E97EC, 0x04C15F60, 2 -> 0, [0x00: Arg]),
     spec!(ForceEntityAiAndAnimationUpdate, 0xC2B0E577B36169B8, 0x03C08850, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(ForceInstantLegIkSetup, 0x0592F83B12C38952, 0x04BC9F90, 2 -> 0, [0x00: Arg]),
     spec!(ForcePedAiAndAnimationUpdate, 0xEDB7D5E5DDF7BC7F, 0x04BC9FF0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
+    spec!(ForcePedToOpenParachute, 0xF4B8DDDEE91BD17F, 0x04BCA190, 2 -> 0, [0x00: Arg]),
     spec!(FreeMemoryForHighQualityPhoto, 0xC690FFD52BAAB827, 0x03C08970, 0 -> 0, []),
     spec!(GetActiveVehicleMissionType, 0x1A12B354ACB51459, 0x044BE3E0, 2 -> 1, [0x00: Arg]),
     spec!(GetAngleBetween2dVectors, 0x79F684442F201E3B, 0x03E84B50, 4 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(GetAnimalTuningBoolParam, 0xB5C699FCE3E66C7D, 0x03C05520, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetApproxFloorForPoint, 0xB0D1AE7ACC9AEE5C, 0x04BCA5B0, 2 -> 1, [0x00: Arg, 0x08: Arg]),
+    spec!(GetApproxHeightForPoint, 0x12754704D63DB404, 0x04BCA620, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(GetAttributeRank, 0xD6FBF21F5B371DC1, 0x04BF3BE0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetBlipCoords, 0x684259FCDFE3CE68, 0x044BE560, 1 -> 2, [0x00: Arg]),
     spec!(GetCamCoord, 0xD560FCBB94ED0EE3, 0x03CD0B80, 1 -> 2, [0x00: Arg]),
     spec!(GetCamFov, 0xF594F09F7EFE2CD5, 0x03CD0C40, 1 -> 1, [0x00: Arg]),
     spec!(GetCamRot, 0xDAB18776640694A8, 0x03CD0CA0, 2 -> 2, [0x00: Arg, 0x08: Arg]),
     spec!(GetCarriableEntityState, 0x3C9102249E6EBDF6, 0x03C08EC0, 2 -> 1, [0x00: Arg]),
+    spec!(GetCgoffset, 0x585CC9ED7DEB5B4A, 0x044FED00, 2 -> 2, [0x00: Arg]),
+    spec!(GetClosestFirePos, 0x80BB7D9E49B9049A, 0x03C08F80, 3 -> 1, [0x00: Out(0, 2), 0x08: Arg]),
     spec!(GetClosestPointOnLine, 0x65313A107C5339A2, 0x03E834F0, 7 -> 2, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg]),
     spec!(GetCombatFloat, 0xFAF7F6F5AD20075E, 0x03CD0FA0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetControlHowLongAgo, 0x6D512745282DD0AA, 0x04BC8AE0, 1 -> 1, [0x00: Arg]),
@@ -576,10 +627,15 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(GetControlValue, 0x9792D3D826A18617, 0x04BCAA40, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(GetCurrentLanguage, 0x397CA033246E825A, 0x03E93220, 0 -> 1, []),
     spec!(GetCurrentPedWeaponEntityIndex, 0x650F4A03C4C6F56C, 0x04A82850, 3 -> 2, [0x00: Arg, 0x10: Arg]),
+    spec!(GetCurrentScriptedConversationLine, 0x76F3D6A5B7FCA811, 0x04BF4AB0, 1 -> 1, [0x00: Arg]),
     spec!(GetCurrentTargetForPed, 0x6BFF5F4A3299015D, 0x03CD1250, 2 -> 2, [0x00: Arg]),
+    spec!(GetCurrWeatherState, 0xCBD0EB0DF539864D, 0x03E889D0, 3 -> 0, [0x00: Out(0, 1), 0x08: Out(1, 1), 0x10: Out(2, 1)]),
+    spec!(GetDiscoverableNameHashAndTypeForEntity, 0xC4007492FEC69C85, 0x03C09590, 3 -> 1, [0x00: Arg, 0x10: Out(0, 1)]),
     spec!(GetEntityAttachedTo, 0x75A99B7EA928EC77, 0x03C09A90, 2 -> 2, [0x00: Arg]),
+    spec!(GetEntityBoneIndexByName, 0x3893EDB145357016, 0x03C09B00, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetEntityHeight, 0xBB8B4C8AD6921437, 0x03C0A020, 6 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(GetEntityLodDist, 0xD56B797C20DBF2F3, 0x03C0A310, 2 -> 1, [0x00: Arg]),
+    spec!(GetEntityPlayerIsFreeAimingAt, 0xF47CF152597E83EE, 0x044FF1E0, 2 -> 1, [0x00: Arg, 0x08: Out(0, 2)]),
     spec!(GetEntityPopulationType, 0x492847A4521D779D, 0x03C0A5A0, 2 -> 1, [0x00: Arg]),
     spec!(GetEntitySubmergedLevel, 0xC02617CEB5883C08, 0x03C0A970, 2 -> 1, [0x00: Arg]),
     spec!(GetEntityType, 0x5B994B1F68096953, 0x03C0A9E0, 2 -> 1, [0x00: Arg]),
@@ -589,37 +645,53 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(GetGpsBlipRouteFound, 0x41605FF979625534, 0x0445E010, 0 -> 1, []),
     spec!(GetGpsBlipRouteLength, 0x0A37557A444BA3C3, 0x0445E060, 0 -> 1, []),
     spec!(GetHeadingFromVector2d, 0x06D8E39DC72ADFD0, 0x03E85AB0, 2 -> 1, [0x00: Arg, 0x08: Arg]),
+    spec!(GetHudScreenPositionFromWorldPosition, 0x710EF4BD4C637E9D, 0x044BE7A0, 4 -> 1, [0x00: Arg, 0x10: Out(0, 1), 0x18: Out(1, 1)]),
     spec!(GetIndexedItemInItemset, 0xF05489EDD8A5D1D3, 0x03E85C20, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(GetInteriorAtCoords, 0xA3B96F8F322C9361, 0x03E85D40, 2 -> 1, [0x00: Arg]),
     spec!(GetInteriorFromCollision, 0xDE705969AFAB2E5A, 0x03E93280, 2 -> 1, [0x00: Arg]),
     spec!(GetInteriorFromEntity, 0xA89B909E4BE89767, 0x03E85E00, 2 -> 1, [0x00: Arg]),
     spec!(GetInteriorFromPrimaryView, 0x0EDA39AA4375D7E0, 0x03E85E60, 0 -> 1, []),
+    spec!(GetInteriorLocationAndNamehash, 0xC3D4FD797BAE1782, 0x03E85EB0, 3 -> 0, [0x00: Arg, 0x08: Out(0, 2), 0x10: Out(2, 1)]),
     spec!(GetIsAnimal, 0x0BAB99D665EFF0E3, 0x03C0B060, 2 -> 1, [0x00: Arg]),
     spec!(GetIsCarriableEntity, 0xBC363069F33018D4, 0x044BE8F0, 2 -> 1, [0x00: Arg]),
     spec!(GetIsTaskActive, 0x3855BEAA4F89FCCE, 0x044BEC30, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(GetIsWaypointRecordingLoaded, 0x5FF9C3A234B17417, 0x04A83BF0, 1 -> 1, [0x00: Arg]),
     spec!(GetItemsetSize, 0x539FE756AA0D1C8A, 0x03E85FE0, 1 -> 1, [0x00: Arg]),
     spec!(GetItemInteractionState, 0x390A1492955C235D, 0x044BEF20, 2 -> 1, [0x00: Arg]),
     spec!(GetJackTarget, 0x6042CBD2AB795862, 0x04BCB490, 2 -> 2, [0x00: Arg]),
     spec!(GetKeyForEntityInRoom, 0x61E0B9FCD8284908, 0x03E86270, 2 -> 1, [0x00: Arg]),
     spec!(GetLastPedInVehicleSeat, 0x011502588BA7C4E6, 0x04A83EA0, 3 -> 2, [0x00: Arg, 0x10: Arg]),
+    spec!(GetMaxAmmo, 0x85DF36CC23E9EDD3, 0x04A842E0, 4 -> 1, [0x00: Arg, 0x10: Out(0, 1), 0x18: Arg]),
     spec!(GetMeleeTargetForPed, 0xED6802C6E75C1611, 0x04BCB5B0, 2 -> 2, [0x00: Arg]),
     spec!(GetMillisecondsPerGameMinute, 0x9AFE13AD1B3472ED, 0x03CD24F0, 0 -> 1, []),
+    spec!(GetModelDimensions, 0x2FAB58182347222A, 0x03E867B0, 3 -> 0, [0x00: Arg, 0x08: Out(0, 2), 0x10: Out(2, 2)]),
     spec!(GetMusicPlaytime, 0x3BEBAF84185F2DC2, 0x04BF45E0, 0 -> 1, []),
+    spec!(GetNavmeshRouteDistanceRemaining, 0x238B29D2390A3F43, 0x044BF0B0, 4 -> 1, [0x00: Arg, 0x10: Out(0, 1), 0x18: Out(1, 1)]),
+    spec!(GetNavmeshRouteResult, 0xC7D5F0579CD17CE0, 0x044BF140, 2 -> 1, [0x00: Arg]),
     spec!(GetNetworkTime, 0x605594B785AB7801, 0x04C13730, 0 -> 1, []),
     spec!(GetNetworkTimeAccurate, 0x06DFF16076FDC044, 0x04C136E0, 0 -> 1, []),
+    spec!(GetNumberOfFiresInRange, 0x0519E1F7069E8439, 0x03C0BC20, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetNumModelsInPopulationSet, 0x2F1B8A9B5E1CE8E1, 0x045008C0, 1 -> 1, [0x00: Arg]),
+    spec!(GetNumUnlockedRadioStations, 0xAF1FE2180E9DF134, 0x04BF4630, 0 -> 1, []),
+    spec!(GetOffsetFromCoordAndHeadingInWorldCoords, 0x1FCA5ECCE9C1DAD2, 0x04C139B0, 5 -> 2, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(GetOffsetFromEntityGivenWorldCoords, 0xD3651963B68394E5, 0x03C0BC90, 4 -> 2, [0x00: Arg, 0x10: Arg]),
     spec!(GetPedsJacker, 0x93E1FB3064ED723C, 0x04BCDCA0, 2 -> 2, [0x00: Arg]),
     spec!(GetPedAccuracy, 0x1343F329C80B52A9, 0x04BCB8E0, 2 -> 1, [0x00: Arg]),
+    spec!(GetPedBlackboardScriptBool, 0x6D246732B6ED201B, 0x04BCBD60, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(GetPedBlackboardScriptFloat, 0xBACEE1485D602FF2, 0x04BCBDC0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(GetPedBlackboardScriptInt, 0x67070F9848E46E4C, 0x04BCBEB0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetPedBoneCoords, 0xBF1794B1E83F8039, 0x04BCBF70, 5 -> 2, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(GetPedBoneIndex, 0x41A551CEC0BD72F7, 0x04BCBFF0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetPedCombatMovement, 0x03514C0A2156DBED, 0x03CD2B20, 2 -> 1, [0x00: Arg]),
+    spec!(GetPedCombatRange, 0x2471D05F0626080D, 0x03CD2BA0, 2 -> 1, [0x00: Arg]),
     spec!(GetPedDefensiveAreaPosition, 0x9226B32EC3F94787, 0x03CDA120, 3 -> 2, [0x00: Arg, 0x10: Arg]),
     spec!(GetPedDesiredMoveBlendRatio, 0x357AEC127AE82B59, 0x044BF300, 2 -> 1, [0x00: Arg]),
     spec!(GetPedGrappleState, 0x68E5597FDCEE0EA2, 0x04BCC780, 2 -> 1, [0x00: Arg]),
     spec!(GetPedIsBeingGrappled, 0x4A74FBEAC42030DA, 0x04BCCDB0, 2 -> 1, [0x00: Arg]),
     spec!(GetPedIsGrappling, 0xEE449C98F1661C40, 0x04BCCF40, 2 -> 1, [0x00: Arg]),
+    spec!(GetPedLastDamageBone, 0x42615B6328A69F09, 0x04BDCFE0, 3 -> 1, [0x00: Arg, 0x10: Out(0, 1)]),
     spec!(GetPedModelNameInPopulationSet, 0xCC48EC61C1505E3A, 0x04500A30, 2 -> 1, [0x00: Arg, 0x08: Arg]),
+    spec!(GetPedParachuteState, 0x833686498630267D, 0x04BCD4C0, 2 -> 1, [0x00: Arg]),
     spec!(GetPedRelationshipGroupDefaultHash, 0xE84E1C71BD022F0F, 0x04BCD640, 2 -> 1, [0x00: Arg]),
     spec!(GetPedSourceOfDeath, 0x147B8D736C3749B2, 0x04BCD860, 2 -> 2, [0x00: Arg]),
     spec!(GetPedTimeOfDeath, 0xCEE51675E1677E84, 0x04BCD9C0, 2 -> 1, [0x00: Arg]),
@@ -628,6 +700,7 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(GetPickupObject, 0x9CF4DA51AF6643AA, 0x04C13B20, 2 -> 2, [0x00: Arg]),
     spec!(GetPlayersLastVehicle, 0xF4F4E615D069188D, 0x04501530, 0 -> 2, []),
     spec!(GetPlayerPed, 0x2DFE46C8D8A0DAA1, 0x045013E0, 1 -> 2, [0x00: Arg]),
+    spec!(GetPlayerRadioStationIndex, 0x3F95236C1750883B, 0x04BF4920, 0 -> 1, []),
     spec!(GetRealWorldTime, 0x7F4740FDD1FC90FB, 0x03E87170, 0 -> 1, []),
     spec!(GetRelationshipBetweenPeds, 0xF1508EDE145A52C5, 0x04BCE450, 4 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetRoomKeyFromEntity, 0x14AD5039F891B91F, 0x03E876E0, 2 -> 1, [0x00: Arg]),
@@ -643,18 +716,25 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(GetTimecycleModifierIndex, 0x6C1D4C2C58FAC6BD, 0x03C0C9D0, 0 -> 1, []),
     spec!(GetTimeDifference, 0xE2B9000F5D3903FC, 0x04C13D70, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(GetTrainCarriage, 0xB3246CD32F04F6C5, 0x04A85F50, 3 -> 2, [0x00: Arg, 0x10: Arg]),
+    spec!(GetTransportConfigFlag, 0x33E332430C7D36D3, 0x04BF4F60, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetVehicleMaxNumberOfPassengers, 0xEA19D1F9563AA0E3, 0x04A84370, 2 -> 1, [0x00: Arg]),
     spec!(GetVehicleModelNumberOfSeats, 0x00C5E83C65A878C9, 0x04A86CF0, 1 -> 1, [0x00: Arg]),
+    spec!(GetVehicleNodePosition, 0xDB211E0471728D00, 0x0445F5C0, 2 -> 0, [0x00: Arg, 0x08: Out(0, 2)]),
     spec!(GetVehicleNumberOfPassengers, 0x8832864DA60C0E9A, 0x04A83090, 2 -> 1, [0x00: Arg]),
+    spec!(GetVehicleTrailerVehicle, 0x613CF8BE307985DC, 0x04A87240, 3 -> 1, [0x00: Arg, 0x10: Out(0, 2)]),
     spec!(GetVehicleWaypointProgress, 0x03991EA667DB3007, 0x04A87380, 2 -> 1, [0x00: Arg]),
     spec!(GetVehicleWaypointTargetPoint, 0x7461A442BE949D53, 0x04A873E0, 2 -> 1, [0x00: Arg]),
     spec!(GetVolumeCoords, 0xC59D079908F0FFFE, 0x04A87610, 1 -> 2, [0x00: Arg]),
     spec!(GetVolumeLockRequestStatus, 0xBA0A7DFD4CC59FBC, 0x04A87750, 1 -> 1, [0x00: Arg]),
     spec!(GetVolumeRotation, 0xEB76EEDDE798A436, 0x04A87810, 1 -> 2, [0x00: Arg]),
     spec!(GetVolumeScale, 0xBE922981C1D5DA4D, 0x04A87870, 1 -> 2, [0x00: Arg]),
+    spec!(GetWaypointDistanceAlongRoute, 0x789C1B685A4896FA, 0x04A87A10, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(GetWeapontypeGroup, 0xAE6600DA1235EB35, 0x04A87C60, 1 -> 1, [0x00: Arg]),
     spec!(GetWorldPositionOfEntityBone, 0xCB97E35A7D305AF1, 0x03C0CCF0, 3 -> 2, [0x00: Arg, 0x10: Arg]),
+    spec!(HasAnimDictLoaded, 0xFF64BF35D8009017, 0x04469400, 1 -> 1, [0x00: Arg]),
     spec!(HasAnimEventFired, 0xBFA0B5F8A7AE33B7, 0x03C0CDE0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(HasBulletImpactedInArea, 0x30BEE7EB3EAC1A43, 0x03E88DD0, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
+    spec!(HasClipSetLoaded, 0x25E33C4DE0DC2949, 0x044694C0, 1 -> 1, [0x00: Arg]),
     spec!(HasCollisionLoadedAroundEntity, 0xAD4630A3414E9FF6, 0x03C0CE60, 2 -> 1, [0x00: Arg]),
     spec!(HasCollisionLoadedAroundPosition, 0xEC63BA54940423B9, 0x03C0CEC0, 2 -> 1, [0x00: Arg]),
     spec!(HasEntityBeenDamagedByAnyObject, 0x7F32DC598C4489C7, 0x03C0CF80, 2 -> 1, [0x00: Arg]),
@@ -666,6 +746,7 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(HasInstantFillVehiclePopulationFinished, 0xA1E703CED8FE2FE2, 0x04A88060, 0 -> 1, []),
     spec!(HasMotionTypeAssetLoaded, 0x5E332FCB7AB4364E, 0x04BCEE00, 3 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(HasNamedPtfxAssetLoaded, 0x6EC70A299A448D0D, 0x04469640, 1 -> 1, [0x00: Arg]),
+    spec!(HasObjectBeenBroken, 0xB633BC1D754048F3, 0x04C13EE0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(HasStreamedTxdLoaded, 0xEAF6001B418DA6E2, 0x044BFB00, 1 -> 1, [0x00: Arg]),
     spec!(HasVehicleAssetLoaded, 0xB436EC3746CA0CEA, 0x04A883D0, 1 -> 1, [0x00: Arg]),
     spec!(InstantlyFillPedPopulation, 0xF06B837EB8A6338C, 0x04BCF1D0, 0 -> 0, []),
@@ -673,7 +754,9 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(IsAimCamActive, 0x46F61F889670BA90, 0x03CD4100, 0 -> 1, []),
     spec!(IsAmbientSpeechDisabled, 0x95D3C0006CD3D2F6, 0x04BF42C0, 2 -> 1, [0x00: Arg]),
     spec!(IsAmbientSpeechPlaying, 0x66F840526F8D374B, 0x04BF5270, 2 -> 1, [0x00: Arg]),
+    spec!(IsAnyHostilePedNearPoint, 0x4DAD90609788D24D, 0x04BCF450, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(IsAnySpeechPlaying, 0xA05C61368D6F8DCA, 0x04BF5580, 2 -> 1, [0x00: Arg]),
+    spec!(IsBulletInArea, 0x788D286139AD02CF, 0x03E8BB80, 4 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(IsCamActive, 0xE7EF47199C103381, 0x03CD3AE0, 1 -> 1, [0x00: Arg]),
     spec!(IsCamInterpolating, 0x55E842D4A87070E3, 0x03CD3B40, 1 -> 1, [0x00: Arg]),
     spec!(IsCamRendering, 0x3AC92C60BBEA0759, 0x03CD3BA0, 1 -> 1, [0x00: Arg]),
@@ -695,10 +778,12 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(IsEntityAMissionEntity, 0xB24B442EEC7E6F09, 0x03C0D820, 2 -> 1, [0x00: Arg]),
     spec!(IsEntityAPed, 0xD225B15A307E896E, 0x03C0D880, 2 -> 1, [0x00: Arg]),
     spec!(IsEntityAVehicle, 0xA03313B33C26950B, 0x03C0D8E0, 2 -> 1, [0x00: Arg]),
+    spec!(IsEntityInAir, 0xB68DFF497791C813, 0x03C0DED0, 2 -> 1, [0x00: Arg]),
     spec!(IsEntityInArea, 0xF5E9E6C1F3D9CB3B, 0x03C0DF30, 9 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg]),
     spec!(IsEntityInWater, 0x53BB98DC221A3EDA, 0x03C0E0A0, 2 -> 1, [0x00: Arg]),
     spec!(IsEntityOccluded, 0x7B9BA9DBEBFE7717, 0x03C0E260, 2 -> 1, [0x00: Arg]),
     spec!(IsEntityOnScreen, 0x272487E09EC3EA2A, 0x03C0E320, 2 -> 1, [0x00: Arg]),
+    spec!(IsEntityPlayingAnim, 0x593B6EB7211B62A3, 0x03C0E3E0, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(IsEntityStatic, 0x5F09479E79B97520, 0x03C0E4C0, 2 -> 1, [0x00: Arg]),
     spec!(IsEntityTouchingEntity, 0xB3C37BDC65DCFB59, 0x03C0E5A0, 4 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(IsEntityTouchingModel, 0x21468974D51C1437, 0x03C0E610, 3 -> 1, [0x00: Arg, 0x10: Arg]),
@@ -709,12 +794,14 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(IsEntryPointForSeatClear, 0x0B5C14A87F22334D, 0x04A88D10, 7 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg]),
     spec!(IsExplosionActiveInArea, 0x4005500F26917D51, 0x03C0E890, 5 -> 1, [0x00: Arg, 0x08: Arg, 0x18: Arg]),
     spec!(IsExplosionInArea, 0xEC5DA52C7C6E45BC, 0x03C0E900, 5 -> 1, [0x00: Arg, 0x08: Arg, 0x18: Arg]),
+    spec!(IsExplosionInSphere, 0x27D3446F29D227B9, 0x03C0E9D0, 4 -> 1, [0x00: Arg, 0x08: Arg, 0x18: Arg]),
     spec!(IsFirstPersonAimCamActive, 0xB4913DED09CECB3A, 0x03CD4150, 0 -> 1, []),
     spec!(IsFirstPersonCameraActive, 0xE391F2AC5DB3E2CB, 0x03CD41A0, 3 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
     spec!(IsGameplayCamLookingBehind, 0x02FB2A5D701F2DB0, 0x03CD4210, 0 -> 1, []),
     spec!(IsGameplayCamRendering, 0xB7CB1BED799F158E, 0x03CD4260, 0 -> 1, []),
     spec!(IsGameplayCamShaking, 0x5F5B241015B3A0B5, 0x03CD42B0, 0 -> 1, []),
     spec!(IsInstantlyFillPedPopulationFinished, 0x01333AB0F11C0F28, 0x04BCF900, 0 -> 1, []),
+    spec!(IsInteriorEntitySetActive, 0xEDA0A7BDCD7EF35D, 0x03E93510, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(IsInteriorReady, 0x2BA240376BEA9F2D, 0x03E8BDF0, 1 -> 1, [0x00: Arg]),
     spec!(IsInterpolatingFromScriptCams, 0x138F8EF9DAEDBE35, 0x03CD4400, 0 -> 1, []),
     spec!(IsInterpolatingToScriptCams, 0x82BEAB87BC5462A5, 0x03CD4450, 0 -> 1, []),
@@ -722,6 +809,7 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(IsItemsetValid, 0xAC10A3892CF89A2E, 0x03E8BEB0, 1 -> 1, [0x00: Arg]),
     spec!(IsLookInverted, 0xED7FFEF28849EDAC, 0x04BCF9C0, 0 -> 1, []),
     spec!(IsMapEntityPinned, 0x6AB078F6E00BBE28, 0x03C0ED20, 1 -> 1, [0x00: Arg]),
+    spec!(IsMissionNewsStoryUnlocked, 0xA4B4E78B991B640A, 0x04BF5920, 1 -> 1, [0x00: Arg]),
     spec!(IsModelInCdimage, 0x8E930071290C4928, 0x044699E0, 1 -> 1, [0x00: Arg]),
     spec!(IsMoveBlendRatioRunning, 0xFE6656C62B279C93, 0x044C03C0, 1 -> 1, [0x00: Arg]),
     spec!(IsMoveBlendRatioSprinting, 0x0567EB1DDB5D528B, 0x044C0420, 1 -> 1, [0x00: Arg]),
@@ -736,8 +824,10 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(IsPedCuffed, 0x436EF97A8B1AA64C, 0x044C05E0, 2 -> 1, [0x00: Arg]),
     spec!(IsPedDefensiveAreaActive, 0xBABEDDB8459C2601, 0x03CD4620, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(IsPedDiving, 0x901064EEAAD847DB, 0x04BD0090, 2 -> 1, [0x00: Arg]),
+    spec!(IsPedDoingDriveby, 0xE4070D404D3F7933, 0x04BD0110, 2 -> 1, [0x00: Arg]),
     spec!(IsPedEnteringAnyTransport, 0x06D92CB2E2B94BE8, 0x04BF5A00, 2 -> 1, [0x00: Arg]),
     spec!(IsPedEnteringTransport, 0xF403FF699E619C67, 0x04BF5A80, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
+    spec!(IsPedEvasiveDiving, 0x91EFA767BEB9BE3D, 0x04BD0360, 3 -> 1, [0x00: Arg, 0x10: Out(0, 2)]),
     spec!(IsPedExitingScenario, 0xFF376882F3C34D19, 0x0445FB30, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(IsPedExitingTransport, 0x9FEA8FB799F9C643, 0x04BF5B00, 4 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(IsPedFacingPed, 0xF5ABA55C28E9B624, 0x04BD03E0, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
@@ -749,9 +839,12 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(IsPedGoingIntoCover, 0xC81A652A609A243A, 0x04BD06E0, 2 -> 1, [0x00: Arg]),
     spec!(IsPedHuman, 0x566D8862467FF9E2, 0x04BD0A10, 2 -> 1, [0x00: Arg]),
     spec!(IsPedInCombat, 0x9959D871B7A60E03, 0x03CD46A0, 4 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(IsPedInCurrentConversation, 0xE70BFDF3FB616C80, 0x04BF5F10, 4 -> 1, [0x00: Arg, 0x08: Arg, 0x18: Arg]),
     spec!(IsPedInMeleeCombat, 0xE152AEA6B1DF64D3, 0x04BD0AF0, 2 -> 1, [0x00: Arg]),
+    spec!(IsPedInParachuteFreeFall, 0xF0E3EDFF82317425, 0x04BD0BF0, 2 -> 1, [0x00: Arg]),
     spec!(IsPedInWrithe, 0xD91829BF21492ADE, 0x044C06E0, 2 -> 1, [0x00: Arg]),
     spec!(IsPedJacking, 0xE2049E25B51B006E, 0x04BD0E20, 2 -> 1, [0x00: Arg]),
+    spec!(IsPedJumpingOutOfVehicle, 0xDFBB49C9BCC22001, 0x04BF60D0, 2 -> 1, [0x00: Arg]),
     spec!(IsPedMale, 0x8B7745B99260A055, 0x04BD10A0, 2 -> 1, [0x00: Arg]),
     spec!(IsPedModel, 0xCA75A408362AA4E5, 0x04BD11A0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(IsPedOnFoot, 0x4C80A64DFE011982, 0x04BD1280, 2 -> 1, [0x00: Arg]),
@@ -766,8 +859,10 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(IsPedSittingInAnyVehicle, 0x124601077D955A79, 0x04BF6260, 2 -> 1, [0x00: Arg]),
     spec!(IsPedSittingInVehicle, 0x86DCF03D57F755E2, 0x04BF62C0, 4 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(IsPedStopped, 0x0B475DEBACF6BB09, 0x04BD19B0, 2 -> 1, [0x00: Arg]),
+    spec!(IsPedStrafing, 0xD21B81F61BA480DD, 0x044C1530, 2 -> 1, [0x00: Arg]),
     spec!(IsPedSwimming, 0xED6A4B3D621CD89C, 0x04BD1AB0, 2 -> 1, [0x00: Arg]),
     spec!(IsPedSwimmingUnderWater, 0xAC66D0CB3FDB7965, 0x04BD1A30, 2 -> 1, [0x00: Arg]),
+    spec!(IsPedTryingToEnterALockedVehicle, 0x201A0973BB2D72A2, 0x04BF6470, 2 -> 1, [0x00: Arg]),
     spec!(IsPedUsingActionMode, 0x2F7A08BAFF18CB97, 0x04BD1C70, 2 -> 1, [0x00: Arg]),
     spec!(IsPedUsingScenarioHash, 0xA837DD93CB2953EE, 0x0445FCB0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(IsPedVaulting, 0x0A8CF4A1EE838F2E, 0x04BD1CD0, 2 -> 1, [0x00: Arg]),
@@ -776,13 +871,19 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(IsPlayerFreeAimingAtEntity, 0x978EC2DA73983EE3, 0x045030C0, 3 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(IsPlayerTargettingAnything, 0xF06CA07CB9FA3991, 0x04503370, 1 -> 1, [0x00: Arg]),
     spec!(IsPlayerTargettingEntity, 0xE9977585D8076023, 0x045033D0, 4 -> 1, [0x00: Arg, 0x08: Arg, 0x18: Arg]),
+    spec!(IsPointInAngledArea, 0x77C1B37ED58F4517, 0x04C14290, 9 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg]),
     spec!(IsPointInVolume, 0xEF3A3F140DA958AD, 0x04A89530, 3 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(IsPositionOccupied, 0xBC7CEFEA7DA35C12, 0x03E8C290, 11 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg]),
     spec!(IsProjectileInArea, 0x020376BEFA4FF9E1, 0x03E8C350, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(IsProjectileTypeInArea, 0x1EBDCA38FB69A046, 0x03E8C430, 6 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(IsProjectileTypeWithinDistance, 0x26129B3B0AE36455, 0x03E8C510, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
+    spec!(IsRadioRetuning, 0xB5DEB19A5EAE58C6, 0x04BF66A0, 0 -> 1, []),
     spec!(IsScreenFadingIn, 0x005D10DBF313339C, 0x03CD4960, 0 -> 1, []),
     spec!(IsScreenFadingOut, 0x184772FFFD0C6410, 0x03CD49B0, 0 -> 1, []),
+    spec!(IsScriptedConversationLoaded, 0x858898C820F2AB41, 0x04BF6910, 1 -> 1, [0x00: Arg]),
+    spec!(IsScriptedConversationPlaying, 0xD099E30AE1338986, 0x04BF69D0, 1 -> 1, [0x00: Arg]),
+    spec!(IsScriptedSpeechPlaying, 0x338F7B0B33655E72, 0x04BF6A30, 2 -> 1, [0x00: Arg]),
+    spec!(IsSphereVisible, 0x05D67639D16BE4A0, 0x03CD4A50, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(IsThisModelABoat, 0xA48BC4EA86630383, 0x04A897E0, 1 -> 1, [0x00: Arg]),
     spec!(IsThisModelATrain, 0x3E120E8B03F73707, 0x04A89A20, 1 -> 1, [0x00: Arg]),
     spec!(IsThreadActive, 0x27059BE8B91651C9, 0x04469A40, 2 -> 1, [0x00: Arg, 0x08: Arg]),
@@ -795,17 +896,21 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(IsVehicleNodeIdValid, 0x0B0F4C34A7D65FD5, 0x04460650, 1 -> 1, [0x00: Arg]),
     spec!(IsVehicleStuckTimerUp, 0x6C6AFC3AE54568AC, 0x04A8AA20, 4 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(IsVehicleWindowIntact, 0xC1FA4ED3F186EF59, 0x04A8ABD0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(IsWaypointPlaybackGoingOnForPed, 0xC23A649B1FC4C0D2, 0x04A8ACF0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(IsWeaponPistol, 0xCE1125492239B0A1, 0x04A8B550, 1 -> 1, [0x00: Arg]),
     spec!(IsWeaponRevolver, 0xA57DCD443DED0E2F, 0x04A8B610, 1 -> 1, [0x00: Arg]),
     spec!(IsWeaponRifle, 0x81403BDFF57DCE84, 0x04A8B670, 1 -> 1, [0x00: Arg]),
     spec!(IsWeaponShotgun, 0xB1316A2A38AC79E8, 0x04A8B790, 1 -> 1, [0x00: Arg]),
     spec!(KnockPedOffVehicle, 0x83D657BEBA443458, 0x04BF6CB0, 2 -> 0, [0x00: Arg]),
+    spec!(LoadSceneStart, 0x1C49648FC78528B6, 0x044607C0, 6 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(MakeObjectNotCarriable, 0xD6F67CB29840312D, 0x044C11C0, 2 -> 0, [0x00: Arg]),
     spec!(MakePedDropWeapon, 0x1AFD2C98310B39A2, 0x04A8BCE0, 6 -> 2, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(NavmeshRequestPath, 0x5DBFBFC6CB70DEE3, 0x04BD2740, 7 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg]),
+    spec!(NetworkCanBail, 0x7B86339EA7F31BBC, 0x04C148A0, 0 -> 1, []),
     spec!(NetworkCheckAccessAndAlertIfFail, 0x8B21E109D57EED56, 0x04C14960, 0 -> 1, []),
     spec!(NetworkGetPlayerIndexFromPed, 0xDA9EFD8793F1D1FE, 0x04C14C00, 2 -> 1, [0x00: Arg]),
     spec!(NetworkGetThisScriptIsNetworkScript, 0x9616ACA1D6EF9966, 0x04C14CB0, 0 -> 1, []),
+    spec!(NetworkHasAgeRestrictions, 0x766B9DF8ECAC0781, 0x04C13E40, 0 -> 1, []),
     spec!(NetworkIsHostOfThisScript, 0x19F9E54A7C32665E, 0x04C15040, 0 -> 1, []),
     spec!(NetworkIsPlayerActive, 0x968C1ECA47202CF2, 0x04C15140, 1 -> 1, [0x00: Arg]),
     spec!(NetworkIsPlayerAParticipant, 0x4834287BC35A7093, 0x04C150E0, 1 -> 1, [0x00: Arg]),
@@ -818,11 +923,14 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(NetworkTryAccessTunableBoolHash, 0x5662B4D94D52A2D6, 0x04C17F00, 3 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
     spec!(NetworkTryAccessTunableIntHash, 0xC98E688B5DA1FF94, 0x04C18020, 3 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
     spec!(OnlyCleanUpObjectWhenOutOfRange, 0x0E606D855241B7F6, 0x04C16020, 2 -> 0, [0x00: Arg]),
+    spec!(OpenSequenceTask, 0xD9461ED4177AB5BC, 0x044C1380, 1 -> 0, [0x00: Out(0, 1)]),
     spec!(ParseddataIsFileLoaded, 0x2B9FD3899FC53CA0, 0x03CD4F50, 1 -> 1, [0x00: Arg]),
+    spec!(PauseScriptedConversation, 0x9328D4ED7ACF5288, 0x04BF70D0, 5 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(PedHasUseScenarioTask, 0x37863328D6A1C331, 0x04460AF0, 2 -> 1, [0x00: Arg]),
     spec!(PinClosestMapEntity, 0x75B661AD90CF97DA, 0x03C0FA70, 4 -> 1, [0x00: Arg, 0x08: Arg, 0x18: Arg]),
     spec!(PinInteriorInMemory, 0x4097FE9742C2CC15, 0x03E8E980, 1 -> 0, [0x00: Arg]),
     spec!(PlaceEntityOnGroundProperly, 0x6188D2D66A786EC4, 0x03C0FBB0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(PlayFacialAnim, 0x5363FF121E19A357, 0x04BD34E0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(PointCamAtCoord, 0xE3C5BF3D6B74C6CB, 0x03CD5500, 3 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(PointCamAtEntity, 0xF8B2C59E03D79819, 0x03CD5560, 6 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg, 0x28: Arg]),
     spec!(PreventCollectionOfPortablePickup, 0x91D6BFDC6D5104A0, 0x04C160F0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
@@ -830,13 +938,20 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(RegisterTarget, 0x05CB045DD0DA2651, 0x03CD5B20, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(RemoveAllShockingEvents, 0xD546F23B2B85E973, 0x03C10A40, 1 -> 0, [0x00: Arg]),
     spec!(RemoveAllShockingEventsOfType, 0xAC7B6F4BEE778C22, 0x03C109F0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
+    spec!(RemoveAnimDict, 0xAC5CC2B9B89CEBAF, 0x04469C50, 1 -> 0, [0x00: Arg]),
+    spec!(RemoveBlip, 0xB8555AB50D3C3625, 0x044C2080, 1 -> 0, [0x00: Ref(0)]),
+    spec!(RemoveClipSet, 0x1183290F7E805E4E, 0x04469CA0, 1 -> 0, [0x00: Arg]),
     spec!(RemoveCoverPoint, 0xC276E8EA51D7836D, 0x044C20D0, 1 -> 0, [0x00: Arg]),
     spec!(RemoveDecal, 0xD14F4477B658DFAA, 0x03C10C00, 1 -> 0, [0x00: Arg]),
     spec!(RemoveDecalsFromObject, 0x1FFECEBF04768D45, 0x03C10C50, 2 -> 0, [0x00: Arg]),
+    spec!(RemoveDecalsInRange, 0xFD6FD4BF7921A605, 0x03C10D10, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(RemoveDispatchSpawnBlockingArea, 0x797223A4B608AE09, 0x03E8EFB0, 1 -> 0, [0x00: Arg]),
     spec!(RemoveEntityFromAudioMixGroup, 0x3BE0D15FE714B730, 0x04BF7D50, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(RemoveFromItemset, 0x4BD623DB3A455BCD, 0x03E8F000, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(RemoveIplHash, 0x4BFEB469A5C1A308, 0x04469D40, 1 -> 0, [0x00: Arg]),
     spec!(RemoveNamedPtfxAsset, 0x61E37E5D0DF7997D, 0x04469D90, 1 -> 0, [0x00: Arg]),
+    spec!(RemoveNavmeshBlockingObject, 0x6A6A83F1B9C66587, 0x04BD40F0, 1 -> 0, [0x00: Arg]),
+    spec!(RemoveParticleFxInRange, 0x359DC497784A6FA1, 0x03C11470, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(RemovePedDefensiveArea, 0xEF8BAF568B2B1FD7, 0x03CD5DF0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(RemovePickup, 0x5132D54DCD772753, 0x04C16310, 2 -> 0, [0x00: Arg]),
     spec!(RemoveRelationshipGroup, 0x54C6C25D4945DBBB, 0x04BD4700, 1 -> 0, [0x00: Arg]),
@@ -845,16 +960,22 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(RemoveShockingEventSpawnBlockingAreas, 0x9ADBDF3A24DB6FDE, 0x03C115F0, 0 -> 0, []),
     spec!(RemoveVegModifierSphere, 0xFC04985D630E7C93, 0x03C11690, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(RemoveVehicleAsset, 0xA4C70A527775B198, 0x04A8D110, 1 -> 0, [0x00: Arg]),
+    spec!(RemoveWaypointRecording, 0x5E3DA23700E474B5, 0x04A8D380, 1 -> 0, [0x00: Arg]),
     spec!(RenderScriptCams, 0x1B6BD1B0CCD7EE98, 0x03CD5EE0, 6 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(RequestAdditionalCollisionAtCoord, 0xAF2E76B07C5728E9, 0x0445C680, 2 -> 0, [0x00: Arg]),
+    spec!(RequestAnimDict, 0xCDE06B4B579D5D52, 0x04469DE0, 1 -> 0, [0x00: Arg]),
+    spec!(RequestClipSet, 0x857DFED91089EE4A, 0x04469E30, 1 -> 0, [0x00: Arg]),
     spec!(RequestIplHash, 0x85651925A68983A5, 0x04469F30, 1 -> 0, [0x00: Arg]),
     spec!(RequestNamedPtfxAsset, 0x43F2B1700D4DCAC4, 0x04469F80, 1 -> 0, [0x00: Arg]),
     spec!(RequestVehicleAsset, 0xB9F054C57E5EA7EE, 0x04A8D640, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(RequestVehicleHighDetailModel, 0x742DDCA87B47E108, 0x04A8D690, 2 -> 0, [0x00: Arg]),
+    spec!(RequestWaypointRecording, 0x4D84A86D611049D1, 0x04A8D750, 1 -> 0, [0x00: Arg]),
     spec!(ResetMinimapFow, 0x9388A28D14C34CC7, 0x044C25C0, 1 -> 0, [0x00: Arg]),
+    spec!(ResetParticleFxOverride, 0x0818D210D8B4C254, 0x03C11E80, 1 -> 0, [0x00: Arg]),
     spec!(ResetPedLastVehicle, 0x9572274444721730, 0x04BF8190, 2 -> 0, [0x00: Arg]),
     spec!(ResetPlayerInputGait, 0x4D8B7D649E5D1135, 0x04505C00, 1 -> 0, [0x00: Arg]),
     spec!(ResetVehicleStuckTimer, 0x70827749DCD674B9, 0x04A8D900, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(RestartScriptedConversation, 0xE7E736536514D7A2, 0x04BFA870, 1 -> 0, [0x00: Arg]),
     spec!(RetainEntityInInterior, 0xA0E940A3A429E98C, 0x03E8FD40, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(ReviveInjuredPed, 0x773266317275327C, 0x04BD5680, 2 -> 0, [0x00: Arg]),
     spec!(ScriptOverrideEntityLootTablePermanent, 0xA1F17A1773FC3294, 0x03C12190, 3 -> 1, [0x00: Arg, 0x10: Arg]),
@@ -864,6 +985,7 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetAirDragMultiplierForPlayersVehicle, 0x17B625E9A259AFF0, 0x044FEC10, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetAllowAnyWeaponDrop, 0x9827464987FCF387, 0x04A8DF90, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetAllVehicleGeneratorsActive, 0x775FD3DBC2A69191, 0x04A8DF50, 0 -> 0, []),
+    spec!(SetAmbientZoneState, 0xAFF7A1B9425F81A6, 0x04BF83D0, 3 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
     spec!(SetAmmoInClip, 0x29A34B68232D56CB, 0x04A8E1C0, 4 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetAnimalTuningBoolParam, 0x05A68E78600E1FBD, 0x03C055A0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetAnimalTuningFloatParam, 0x8688DBB03425DD37, 0x03C05620, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
@@ -883,14 +1005,18 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetCamFov, 0x77262BD6D89991A6, 0x03CD6640, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetCamMotionBlurStrength, 0x9BE7E061BA0276EC, 0x03CD6690, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetCamNearClip, 0x8D59EC9B56DBFD7D, 0x03CD66E0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
+    spec!(SetCamParams, 0x47C2B2F55B844000, 0x03CD6730, 12 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg, 0x58: Arg]),
     spec!(SetCamRot, 0xF52878E69C20597E, 0x03CD67E0, 5 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
+    spec!(SetCanAdjustGroundClearance, 0x12BF570B582320B2, 0x04A8E8C0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetCanAutoVaultOnEntity, 0x057706287F9B98BB, 0x03C12930, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetCanClimbOnEntity, 0xF706C3B3DB512D59, 0x03C129F0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetCombatFloat, 0xBE1267E300BE4B4E, 0x03CD6A00, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetControlShake, 0xECA72F2AB74C7793, 0x04BDBE10, 3 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
     spec!(SetControlValueNextFrame, 0x045C4FA1175DA798, 0x04BD5E70, 3 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
+    spec!(SetCorpseRagdollFriction, 0x8794E410D8CADCC5, 0x04BD5ED0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetCurrentPedVehicleWeapon, 0x3D3C62558A3AA67C, 0x04A8EB60, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(SetCurrWeatherState, 0x5E2192A205C1C357, 0x03E92010, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg]),
+    spec!(SetCutscenesWeaponFlashlightOnThisFrame, 0xE5A04550431A6AC8, 0x04C16DA0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetDecisionMaker, 0x3224705B751D067E, 0x03C12DB0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetDecisionMakerToDefault, 0x7C7049199463A3C7, 0x03C12D40, 2 -> 0, [0x00: Arg]),
     spec!(SetDisableBreaking, 0x9DF182A4A313E57B, 0x0450B820, 3 -> 0, [0x00: Arg, 0x10: Arg]),
@@ -898,14 +1024,20 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetDisableSuperdummy, 0x2646BDFDE8E92878, 0x04A8EFF0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetDontAllowPlayerToEnterVehicleIfLockedForPlayer, 0x36FC48F69C23E0DD, 0x04A8F050, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetDoorAllowedToBeBrokenOff, 0xBDD07FB3F7E04629, 0x04A8F100, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
+    spec!(SetDriverAbility, 0xFBD03A3C4E6A0057, 0x04BD6770, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetDriverAggressiveness, 0x35EFB1C358CE09F7, 0x04BD6800, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetDriverRacingModifier, 0xF15B4D68212A50A5, 0x04BD6890, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetDriveTaskCruiseSpeed, 0x82CE26F7A3647B42, 0x044C2D50, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetDriveTaskDrivingStyle, 0x827750982531E41C, 0x044C2DB0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetEnableBoundAnkles, 0xA3A703D13AD1F07A, 0x04BD69B0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetEnableHandcuffs, 0x2A9ABD0520E5074A, 0x04BD6B10, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetEnableVehicleSlipstreaming, 0x20D901CF8C0E1B09, 0x04A8F420, 1 -> 0, [0x00: Arg]),
+    spec!(SetEntityAsNoLongerNeeded, 0xE9D4698BB68E2D07, 0x03C13010, 1 -> 0, [0x00: Ref(0)]),
     spec!(SetEntityCanBeDamaged, 0x46F179E0F2F92ADD, 0x03C13310, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetEntityCanBeDamagedByRelationshipGroup, 0x79B61FEAF10E504E, 0x03C132B0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetEntityCanBeTargetedWithoutLos, 0xD7B2F04892F60CD1, 0x03C13370, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetEntityDynamic, 0x09931CBB0403BB8C, 0x03C138E0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetEntityIsTargetPriority, 0xBB34DE76F5A2E8F3, 0x03C14430, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetEntityLoadCollisionFlag, 0x12B7F8D164611CE5, 0x03C14600, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetEntityLodDist, 0x58378840A04BF80F, 0x03C14660, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetEntityNoweapondecals, 0x7C4165E239B1A688, 0x03C148C0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
@@ -915,15 +1047,21 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetEntityShouldFreezeWaitingOnCollision, 0x09FD360B8BF34B0C, 0x03C14D70, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetFocusEntity, 0x70B42CF66AA5122A, 0x0446A1C0, 2 -> 0, [0x00: Arg]),
     spec!(SetFocusPosAndVel, 0x99BABF1DDA091077, 0x0446A220, 4 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetForceObjectThisFrame, 0x791B61620AC7F7E6, 0x04C16CC0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetForceVehicleEngineDamageByBullet, 0xE1E235938071D4EC, 0x04A8F7F0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetGameplayCamShakeAmplitude, 0x3B5BB7C7A8F1CA0A, 0x03CD74B0, 1 -> 0, [0x00: Arg]),
     spec!(SetGamePaused, 0xD74E21B50513F772, 0x03E906E0, 1 -> 0, [0x00: Arg]),
+    spec!(SetHdArea, 0x05CA34B247746FA5, 0x04462210, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetIkTarget, 0x903113263CD8863E, 0x04BD7220, 11 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x28: Arg, 0x30: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg]),
     spec!(SetInputExclusive, 0x11D6124E121B891A, 0x04BD72C0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetLootingFlag, 0xFE4B3F689A960CE5, 0x03C146C0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetMinimapFowRevealCoordinate, 0xA99134918CCB7BFD, 0x044C26C0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetMountedWeaponTarget, 0xD392D44633276DE6, 0x04BF8D10, 8 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg]),
     spec!(SetNoLoadingScreen, 0x55FC706AA347CEA9, 0x04460930, 1 -> 0, [0x00: Arg]),
     spec!(SetObjectAllowLowLodBuoyancy, 0x34C22E2DB27629F8, 0x04C16F40, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetObjectAsNoLongerNeeded, 0xA45A5C19C51DD214, 0x03C12FC0, 1 -> 0, [0x00: Ref(0)]),
+    spec!(SetObjectForceVehiclesToAvoid, 0x309B4C55880CC0D3, 0x04C17250, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetObjectPhysicsParams, 0x218206F00920916F, 0x04C17450, 11 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x30: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg]),
     spec!(SetObjectTakesDamageFromCollidingWithBuildings, 0xAAEF5A2D1490E564, 0x04C17A70, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetObjectTargettable, 0xF0A5027E758C6E96, 0x04C17690, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetObjectTintIndex, 0xACDB2FCC68E25FFA, 0x04C176F0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
@@ -934,7 +1072,10 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetParticleFxLoopedScale, 0x672F6C48E561E3F2, 0x03C182B0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetParticleFxNonLoopedAlpha, 0x58FD9315175CA6C7, 0x03C16870, 1 -> 0, [0x00: Arg]),
     spec!(SetParticleFxNonLoopedColour, 0x9A885CA49F47A412, 0x03C168C0, 3 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
+    spec!(SetParticleFxOverride, 0x6163816A418EE5E9, 0x03C15A00, 2 -> 0, [0x00: Arg, 0x08: Arg]),
+    spec!(SetPedAsNoLongerNeeded, 0xC9AB631CDA6A22BD, 0x03C12F70, 1 -> 0, [0x00: Ref(0)]),
     spec!(SetPedCanArmIk, 0xEC4B37BE93C4B292, 0x04BD7EF0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetPedCanBeTargetedWhenInjured, 0x067870A89C73FC4F, 0x04BD80F0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedCanHeadIk, 0xD3AACF233EE3E7F6, 0x04BD8170, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedCanPlayAmbientAnims, 0x66DA58F19C8C2ECB, 0x04BD81F0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedCanPlayAmbientBaseAnims, 0xEADAB8BFF14FA7A2, 0x04BD8250, 3 -> 0, [0x00: Arg, 0x10: Arg]),
@@ -942,12 +1083,14 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetPedCanUseAutoConversationLookat, 0xF9BCB98713B97913, 0x04BD84A0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedCombatMovement, 0x65042FA8B2635EFF, 0x03CD7CC0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedCombatRange, 0x4DC1B684C39F98B8, 0x03CD7D40, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetPedCurrentWeaponVisible, 0x0212658FF8DA5B33, 0x04A90A10, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(SetPedDefensiveAreaDirection, 0xC5B50052BEC39389, 0x03CD7FC0, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(SetPedDefensiveAreaVolume, 0x7EBB327E03C24663, 0x03CD80E0, 6 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(SetPedDesiredHeading, 0xD557018F55A58131, 0x04BD89B0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedFiringPattern, 0x5ED52756653A880A, 0x03CD82C0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedFleeAttributes, 0x837128368F5D2EEC, 0x04BD8D60, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetPedGroupMemberPassengerIndex, 0x139430C3F4224726, 0x04BF8E20, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetPedIsIgnoredByAutoOpenDoors, 0x2291AF73CC59F274, 0x04BD9360, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedLassoHogtieFlag, 0xF3E72068519FFBED, 0x04BD96E0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetPedLegIkMode, 0x900601423C690A47, 0x04BD9740, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedOffTransportSeat, 0xBCFAC802777927C5, 0x04BF8F90, 3 -> 0, [0x00: Arg, 0x10: Arg]),
@@ -955,28 +1098,37 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetPedShootRate, 0x66F8AD239EB25FDD, 0x03CD84D0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedShouldPlayCombatScenarioExit, 0x81C4E1157FDF6D4F, 0x044622D0, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(SetPedShouldPlayDirectedNormalScenarioExit, 0x1F7B846F1396CA14, 0x04462360, 4 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(SetPedShouldPlayEmotionalScenarioExit, 0xFE2D22B89D0252A1, 0x044625F0, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(SetPedShouldPlayFleeScenarioExit, 0x13CCE58F11127050, 0x044623F0, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(SetPedShouldPlayImmediateScenarioExit, 0xADDBC5CF0E3FC5AC, 0x04462480, 2 -> 0, [0x00: Arg]),
     spec!(SetPedShouldPlayNormalScenarioExit, 0xB0D524675C56D663, 0x044624F0, 2 -> 0, [0x00: Arg]),
+    spec!(SetPedShouldPlayQuickScenarioExit, 0x6D68EE83B9C7FCBD, 0x04462560, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(SetPedTargetLossResponse, 0x67DC25B5F8FC46F8, 0x03CD8610, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetPedUsingActionMode, 0x1F04AC9828A5330A, 0x04BDA960, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetPedWetnessEnabledThisFrame, 0xF84ACFE64AB7A1B6, 0x04BDAB50, 2 -> 0, [0x00: Arg]),
     spec!(SetPedWetnessHeight, 0x2DA8E55FBB349BB8, 0x04BDAC40, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPlayerModel, 0x895CEAF912BFC7FF, 0x044FCDC0, 3 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
     spec!(SetPlayerSimulateAiming, 0x7E33202D1FBB8210, 0x04508250, 2 -> 0, [0x00: Arg, 0x08: Arg]),
+    spec!(SetPositionForNullConvPed, 0x0D0F4AF9CC1C3939, 0x04BF9220, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetScriptGfxDrawOrder, 0xE374C7EB303387C6, 0x03C15F20, 1 -> 0, [0x00: Arg]),
     spec!(SetScriptWithNameHashAsNoLongerNeeded, 0x9837C9E1AF8DC5EA, 0x04469BB0, 1 -> 0, [0x00: Arg]),
     spec!(SetSequenceToRepeat, 0x5BE1B518A738F30C, 0x044C3CA0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetStreamedTxdAsNoLongerNeeded, 0x089D534D7DCD0C82, 0x044C1220, 1 -> 0, [0x00: Arg]),
+    spec!(SetTaskVehicleChaseBehaviorFlag, 0xC9F2CE183399A553, 0x044C3D40, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
+    spec!(SetTaskVehicleChaseIdealPursuitDistance, 0x5341B1229C649BD0, 0x044C3DC0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetTextRenderId, 0xD72A98A81AAF321E, 0x044C3F40, 1 -> 0, [0x00: Arg]),
     spec!(SetThisScriptCanBePaused, 0x860915E7CDEAC891, 0x03E82970, 1 -> 0, [0x00: Arg]),
     spec!(SetThisThreadPriority, 0x0D120D5EBD49A211, 0x03DDF2C0, 1 -> 0, [0x00: Arg]),
     spec!(SetTimecycleModifierStrength, 0x3AB3C0C80248B363, 0x03C16580, 1 -> 0, [0x00: Arg]),
+    spec!(SetTrackedPointInfo, 0xBFB2B0D309025C2B, 0x03C16710, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg]),
     spec!(SetTrainCruiseSpeed, 0x169486C3FEFDE14D, 0x04A91610, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetTrainSpeed, 0x0833504420459440, 0x04A916D0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetTransitionOutOfTimecycleModifier, 0xDF26AA2B44938F80, 0x03C167D0, 1 -> 0, [0x00: Arg]),
+    spec!(SetTransitionTimecycleModifier, 0x0B7E27F3006D85F6, 0x03C16820, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetTransportConfigFlag, 0xD9CCAFF54577E7DE, 0x04BF95F0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetVehicleAiCanUseExclusiveSeats, 0x0598EEF1F76C2504, 0x04A919C0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetVehicleAllowHomingMissleLockon, 0x957CF746EDBF17A6, 0x04A91C60, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetVehicleAsNoLongerNeeded, 0xBE729DC69D64058B, 0x03C13060, 1 -> 0, [0x00: Ref(0)]),
     spec!(SetVehicleCanBeTargetted, 0x4BB523E9FADAB45F, 0x04A921B0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetVehicleDoorControl, 0x457EB1302A80EF14, 0x04A92C20, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(SetVehicleDoorLatched, 0x14CED5C3F9075DFD, 0x04A92D40, 6 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
@@ -995,11 +1147,17 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetVolumeRotation, 0xE4A90FBE5F830E4D, 0x04A95200, 3 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(SetVolumeScale, 0x3BF81DC25B916742, 0x04A95260, 3 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(SetWaypointOff, 0xFDF2CBC60573BE17, 0x044C4050, 0 -> 0, []),
+    spec!(ShakeCam, 0x2FAF2B180658430A, 0x03CD8D50, 3 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
+    spec!(ShakeGameplayCam, 0xAFADFAD6264CE4B9, 0x03CD8DF0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
+    spec!(ShootSingleBulletBetweenCoords, 0x389F90D37989AB34, 0x03E844A0, 12 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x48: Arg, 0x50: Arg, 0x58: Arg]),
     spec!(ShutdownLoadingScreen, 0x7779252003E86281, 0x04462B40, 0 -> 0, []),
     spec!(SimulatedRouteIsLoaded, 0xC3486628DBF6EAFB, 0x04462DA0, 1 -> 1, [0x00: Arg]),
     spec!(SimulatePlayerInputGait, 0xBDD3BCAA05F3F9C3, 0x04509100, 6 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
+    spec!(SkipRadioForward, 0x71D163DA92244226, 0x04BF9810, 0 -> 0, []),
+    spec!(SkipToNextScriptedConversationLine, 0x859E14FF699C0194, 0x04BF98B0, 1 -> 0, [0x00: Arg]),
     spec!(SpawnpointsCancelSearch, 0x6B8D5607011B5ABA, 0x04BDC100, 0 -> 0, []),
     spec!(SpawnpointsGetNumSearchResults, 0x73BB503D59CA3EE4, 0x04BDC140, 0 -> 1, []),
+    spec!(SpawnpointsGetSearchResult, 0x380A916FD7F381C5, 0x04BDC0A0, 4 -> 0, [0x00: Arg, 0x08: Out(0, 1), 0x10: Out(1, 1), 0x18: Out(2, 1)]),
     spec!(SpawnpointsIsSearchActive, 0x69FFE0A1C398AF96, 0x04BDC190, 0 -> 1, []),
     spec!(SpawnpointsIsSearchComplete, 0xCD5AC2445A790414, 0x04BDC1E0, 0 -> 1, []),
     spec!(SpawnpointsIsSearchFailed, 0x57F5E86D0BBA2172, 0x04BDC230, 0 -> 1, []),
@@ -1007,7 +1165,10 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(StartExpensiveSynchronousShapeTestLosProbe, 0x5CE1AA79C886F927, 0x04462E00, 8 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x38: Arg]),
     spec!(StartPetrolTrailDecals, 0xAFB0FFCEB90DB929, 0x03C16E00, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(StartShapeTestBox, 0x3BBFE2E701B99E9D, 0x044630A0, 11 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x50: Arg]),
+    spec!(StartShapeTestCapsule, 0x7075537FD7A862E4, 0x04463150, 9 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x40: Arg]),
     spec!(StartShapeTestLosProbe, 0xC22B06F181160A27, 0x044631E0, 8 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x38: Arg]),
+    spec!(StartShapeTestSweptSphere, 0xF608CDCF55A4837C, 0x04463270, 9 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x40: Arg]),
+    spec!(StopAnimTask, 0x2BF15FF56800C95E, 0x044C41A0, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(StopBringingVehicleToHalt, 0x0225E7D183F9CCF4, 0x04A958C0, 2 -> 0, [0x00: Arg]),
     spec!(StopCamPointing, 0xCA838E0E35E4CF5C, 0x03CD9240, 1 -> 0, [0x00: Arg]),
     spec!(StopCamShaking, 0x8F99EB4F48733B4B, 0x03CD9290, 2 -> 0, [0x00: Arg, 0x08: Arg]),
@@ -1016,81 +1177,122 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(StopCurrentPlayingSpeech, 0x907E26F2862D0F19, 0x04BF9AF0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(StopGameplayCamShaking, 0x6F049A061F21BC2D, 0x03CD9380, 1 -> 0, [0x00: Arg]),
     spec!(StopPedSpeaking, 0xAADF1C2C629B28BF, 0x04BF8B40, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(StopRenderingScriptCamsUsingCatchUp, 0x30F1AEAC73838008, 0x03CD9430, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg]),
+    spec!(StopScriptedConversation, 0xACBAA14528621104, 0x04BF06D0, 3 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
     spec!(SuppressShockingEventsNextFrame, 0xB1B1B1967B66B052, 0x03C17800, 0 -> 0, []),
     spec!(TaskAchieveHeading, 0x6780E0C26C46C5C8, 0x044C42E0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(TaskAnimalUnalerted, 0xA301E31ADE02065D, 0x044C88D0, 6 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(TaskArrestPed, 0xE87A8D4E0C465875, 0x044C43D0, 4 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(TaskBark, 0xC94D0C0D7C403E07, 0x044C4440, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
+    spec!(TaskBoatMission, 0xED8319C0EA379FEC, 0x044C44D0, 15 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x40: Arg, 0x50: Arg, 0x58: Arg, 0x60: Arg, 0x68: Arg, 0x70: Arg]),
     spec!(TaskCarriable, 0x0CA3380A0F4B08A6, 0x044C45B0, 7 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x28: Arg, 0x30: Arg]),
     spec!(TaskClearDefensiveArea, 0xCE2E6E826A593B95, 0x044C4630, 2 -> 0, [0x00: Arg]),
     spec!(TaskClearLookAt, 0x4E646976F07FB0E2, 0x044BD2A0, 2 -> 0, [0x00: Arg]),
+    spec!(TaskCower, 0x716F71EAC14E0161, 0x044C4A80, 6 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x28: Arg]),
+    spec!(TaskDriveBy, 0xD88C5E8ED0750F17, 0x04BF9E30, 12 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg, 0x58: Arg]),
     spec!(TaskDuck, 0x679453DC5EB4A040, 0x044C4C30, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(TaskEnterVehicle, 0xB92F63573DF1AF55, 0x04BFA020, 8 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg]),
     spec!(TaskEvasiveAnim, 0xE43164F7A0DD6D91, 0x044C7B40, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(TaskFlyAway, 0xA5C3D6831795AC84, 0x044C52D0, 4 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(TaskFlyToCoord, 0x6258DFBD29303D2A, 0x044C5350, 7 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x28: Arg, 0x30: Arg]),
     spec!(TaskForceMotionState, 0x0010E854B0FA91E5, 0x044C5950, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
+    spec!(TaskGuardAssignedDefensiveArea, 0x420677642D5DF811, 0x044C6850, 7 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg]),
     spec!(TaskGuardCurrentPosition, 0x8D1C034BB5A75B85, 0x044C68D0, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(TaskHandsUp, 0x865806EF0D154CE6, 0x044C6A30, 7 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x28: Arg, 0x30: Arg]),
+    spec!(TaskHeliChase, 0xC72F525F537C4E24, 0x044C6AB0, 6 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(TaskKnockedOut, 0xF5B6A5D706FBD80F, 0x044C7010, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(TaskLeaveAnyVehicle, 0xC090DDB8AFB2AB20, 0x044C7440, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
+    spec!(TaskOpenVehicleDoor, 0x5B775F9D69A86E56, 0x04BFA0F0, 7 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg]),
     spec!(TaskPause, 0x4F356FBD18C5D992, 0x044C76D0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(TaskPerformSequence, 0x26F275C4A545C679, 0x044C77F0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(TaskPerformSequenceFromProgress, 0x8CFDCB0F76DDE4E9, 0x044C7790, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
+    spec!(TaskRappelFromHeli, 0xED06E9B6F696C4FC, 0x044C7E90, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(TaskReact, 0x6DF1E48F3B3CD3CE, 0x044C7EF0, 10 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg]),
     spec!(TaskSetBlockingOfNonTemporaryEvents, 0x677CE2966F2DEA9E, 0x044C80C0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(TaskSetSphereDefensiveArea, 0x74AD565B6CC3F9AE, 0x044C8180, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(TaskStandStill, 0x126CE6A66E641EC1, 0x044C84E0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(TaskStartScenarioAtPosition, 0xCB50C32EB2E09E03, 0x044C8540, 12 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg, 0x58: Arg]),
     spec!(TaskStartScenarioInPlaceHash, 0xEDD6EAB0ADB4ABC9, 0x044C85F0, 8 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg]),
+    spec!(TaskSwapFishingBait, 0x58D8DD25D3D753CF, 0x044C8720, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(TaskTurnPedToFaceCoord, 0xF53C7A8EE2256CF5, 0x044C8780, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(TaskTurnToFaceClosestPed, 0x2422C90D7BE86BE6, 0x044C8860, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
+    spec!(TaskUseNearestScenarioChainToCoord, 0x818FD74C6025E4C2, 0x044C89A0, 9 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg]),
+    spec!(TaskUseNearestScenarioToCoordWarp, 0xC094893CA71D1F0D, 0x044C8A30, 10 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg]),
     spec!(TaskVehicleAimAtCoord, 0x07BB43F0BB83E161, 0x044CBF90, 4 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(TaskVehicleAimAtPed, 0xD4F74F681BE77AA6, 0x044CC000, 4 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(TaskVehicleDriveStraightToPoint, 0x69A0F5D6F7600D04, 0x044C9390, 10 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg]),
     spec!(TaskVehicleDriveToDestination, 0xEBCABA7C80DBE5F2, 0x044C9250, 13 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg, 0x58: Arg, 0x60: Arg]),
+    spec!(TaskVehicleEscort, 0xA0CFDBFFF0591B48, 0x044C9520, 10 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg]),
+    spec!(TaskVehicleGotoNavmesh, 0xC3101D11E6A5114E, 0x044C9870, 9 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg]),
     spec!(TaskVehicleMission, 0x10C943219A6BD81F, 0x044C9B40, 12 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg, 0x58: Arg]),
+    spec!(TaskVehicleMissionCoorsTarget, 0x88CE073C0F50DF55, 0x044C99C0, 12 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg, 0x58: Arg]),
     spec!(TaskVehicleMissionPedTarget, 0x0EA29A856BABAD72, 0x044C9A80, 12 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg, 0x58: Arg]),
+    spec!(TaskVehiclePark, 0x9715C8B1F0C1CB16, 0x044C9C00, 10 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg]),
+    spec!(TaskVehicleShootAtCoord, 0x2C636492AE6F8691, 0x044CC070, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(TaskVehicleShootAtPed, 0x778DEB27EF54EF84, 0x044CC0E0, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(TaskVehicleTempAction, 0x4CC61ED63BD62311, 0x044CA420, 6 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(TaskWalkAway, 0xE197A706FB530538, 0x044CA510, 4 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(TaskWanderInArea, 0x5C5F0CEA1FABCB93, 0x044CA610, 8 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg]),
     spec!(TaskWanderInVolume, 0x884D7BDB6025E978, 0x044CA710, 6 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(TaskWanderSwim, 0x74380FC4AD815C24, 0x044CA7E0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(TerminateThread, 0xBF15E5AD7812AD51, 0x04468B10, 1 -> 0, [0x00: Arg]),
+    spec!(TestVerticalProbeAgainstAllWater, 0xE1CEBD1DD4CBAE05, 0x04A95FC0, 4 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Out(0, 1)]),
     spec!(TimeSincePedLastShot, 0x38D4FA96D7A2C93A, 0x04BDC590, 2 -> 1, [0x00: Arg]),
     spec!(UncuffPed, 0x707803B098BF90D3, 0x044CB630, 2 -> 0, [0x00: Arg]),
     spec!(UnlockMinimapAngle, 0xE8643D5FAC8C2171, 0x044CB990, 0 -> 0, []),
+    spec!(UnlockMissionNewsStory, 0xDB74D23E4E9A5483, 0x04BFA780, 1 -> 0, [0x00: Arg]),
     spec!(UnpinInterior, 0x7EB09FAAF802E5F4, 0x03E92FC0, 1 -> 0, [0x00: Arg]),
+    spec!(UpdateNavmeshBlockingObject, 0xC0D6F978EF6166C8, 0x04BDCBB0, 7 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg, 0x28: Arg, 0x30: Arg]),
     spec!(UpdateTaskHandsUpDuration, 0x876C37CB56703502, 0x044CBDF0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(UseParticleFxAsset, 0x3DCB22ED5EF24F80, 0x03C18490, 1 -> 0, [0x00: Arg]),
+    spec!(VehicleWaypointPlaybackGetIsPaused, 0xE74F4F76B292CF54, 0x04A96E80, 2 -> 1, [0x00: Arg]),
     spec!(VehicleWaypointPlaybackOverrideSpeed, 0x1F5BCE28EDE0FA6C, 0x04A96F40, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(VehicleWaypointPlaybackPause, 0x8C99943A75B1953C, 0x04A96FA0, 2 -> 0, [0x00: Arg]),
     spec!(VehicleWaypointPlaybackResume, 0x87C62B6D23FB0355, 0x04A97000, 2 -> 0, [0x00: Arg]),
     spec!(VehicleWaypointPlaybackUseDefaultSpeed, 0x2D7B769CA314DA58, 0x04A970C0, 2 -> 0, [0x00: Arg]),
+    spec!(WasPedKilledByStealth, 0x588E4FFF067FF55E, 0x04BDCD60, 2 -> 1, [0x00: Arg]),
+    spec!(WasPedKilledByTakedown, 0xC638CB8380F71D9F, 0x04BDCDE0, 2 -> 1, [0x00: Arg]),
+    spec!(WasPedKnockedOut, 0x153112DE9E89808C, 0x04BDCE60, 2 -> 1, [0x00: Arg]),
     spec!(WasPedSkeletonUpdated, 0x1F007AA6EE4B663E, 0x04BDCEE0, 2 -> 1, [0x00: Arg]),
     spec!(WaypointPlaybackGetIsPaused, 0x2BC0FE348FEC8A58, 0x04A972C0, 2 -> 1, [0x00: Arg]),
     spec!(WaypointPlaybackPause, 0x55F9012AF0CBDAB9, 0x04A973F0, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(WaypointPlaybackResume, 0xB3AB82D2DBB08F37, 0x04A97480, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(WaypointPlaybackStartShootingAtCoord, 0x3362498EFA85DA30, 0x04A975E0, 7 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg]),
+    spec!(WaypointPlaybackStopAimingOrShooting, 0x14471D15B8105FBF, 0x04A97810, 2 -> 0, [0x00: Arg]),
     spec!(WaypointPlaybackUseDefaultSpeed, 0x4ED2F7FF9A6627CB, 0x04A97880, 2 -> 0, [0x00: Arg]),
+    spec!(WaypointRecordingGetNumPoints, 0xFE5F8DCBACBCACD3, 0x04A979D0, 2 -> 1, [0x00: Arg, 0x08: Out(0, 1)]),
+    spec!(WaypointRecordingGetSpeedAtPoint, 0x43CC5356FFA9DD51, 0x04A97A30, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(AddBloodPoolsForPed, 0x0C1416C020317316, 0x03C04430, 2 -> 0, [0x00: Arg]),
     spec!(AddBoundsToAggregateVolume, 0x7D72588C91F2C3C0, 0x04A7E500, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(AddDispatchSpawnBlockingArea, 0xF7BDEBD95D2A5D9D, 0x03E82750, 1 -> 1, [0x00: Arg]),
     spec!(AddEntityToEntityMask, 0xEACAFCDC3907E032, 0x03C047D0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(AddEntityToEntityMaskWithIntensity, 0xCAC3F6CA6A721426, 0x03C04770, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(AddEntityTrackingTrails, 0xAFC7210CE526DD54, 0x03C04830, 2 -> 0, [0x00: Arg]),
+    spec!(AddFleeTargetCoords, 0x312C8DA5170E5A4B, 0x044BC990, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(AddModelToEventMonitor, 0x9BB568019F752C95, 0x03C04A70, 3 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
     spec!(AddNavmeshBlockingVolume, 0xD0DD7829E638A982, 0x04BC6350, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(AddPedStayOutVolume, 0x84CC840F164E97AD, 0x04BC6530, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(AddPropSetForVehicle, 0x65D1A91527F0506E, 0x044FC020, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(AddPropToMinimap, 0x57744004EC6DEFA2, 0x044BCA70, 5 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
+    spec!(AnimpostfxGetStackhash, 0x6E0032647BD3336B, 0x03C056B0, 1 -> 1, [0x00: Arg]),
     spec!(AnimpostfxIsStackhashPlaying, 0x651F95D81107C58A, 0x03C0D5F0, 1 -> 1, [0x00: Arg]),
     spec!(AnimpostfxPlayTag, 0x4750A74C6472A2B3, 0x03C0FC80, 1 -> 0, [0x00: Arg]),
     spec!(AnimpostfxPreloadPostfxByStackhash, 0xD4042B270C1FC6CD, 0x03C0FD20, 1 -> 0, [0x00: Arg]),
+    spec!(AnimpostfxSetPotency, 0xE923AD9F068D0F54, 0x03C12660, 3 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
+    spec!(AnimpostfxSetStrength, 0xA4D48DB9354B22D2, 0x03C12590, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(AnimpostfxStopStackhashPostfx, 0x0A91EC79125A3413, 0x03C17370, 1 -> 0, [0x00: Arg]),
+    spec!(AnimpostfxStopTag, 0xABE54678528B3DD5, 0x03C172E0, 1 -> 0, [0x00: Arg]),
     spec!(AreAllAmbientPedReservationsReady, 0x6C11AB8DA1BDF00D, 0x04BC6AD0, 0 -> 1, []),
     spec!(AttachVolumeToEntity, 0x7587D23F83FF303B, 0x04BC6D30, 9 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg, 0x28: Arg, 0x38: Arg, 0x40: Arg]),
     spec!(BlipAddForStyle, 0x3D69D139C1A6C206, 0x044BC230, 1 -> 1, [0x00: Arg]),
     spec!(BlipAddStyle, 0x665C250F429D2678, 0x044BC350, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(BlipSetStyle, 0x67B53D6E12269B48, 0x044BC630, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(BlockPickupObjectLight, 0xEE61E22EAF3EBCD7, 0x03C05E20, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(CanPedHearTargetPed, 0x5C4FE9FEF1561534, 0x04BC7150, 4 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(ChangePedStamina, 0x3F1794613C2B48AB, 0x04BC75B0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(ClearAllSeatPreferenceSlots, 0x6DD87725A9C60415, 0x04BF2890, 2 -> 0, [0x00: Arg]),
     spec!(ClearBlip, 0xD1E674FEFE46D735, 0x044BCF00, 1 -> 1, [0x00: Arg]),
+    spec!(ClearConversationHistoryForScriptedConversation, 0xCADBD4B810AEDBD1, 0x04BF2940, 1 -> 0, [0x00: Arg]),
     spec!(ClearItemset, 0xF6411EB9DF5B40F1, 0x03E83020, 1 -> 0, [0x00: Arg]),
     spec!(ClearPausemapCoords, 0xBFD357D58360B320, 0x044BD350, 0 -> 0, []),
     spec!(ClearPedCombatStyle, 0xD7CD496F877EA03A, 0x03CCE460, 3 -> 0, [0x00: Arg, 0x10: Arg]),
@@ -1120,9 +1322,12 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(DatabindingWriteDataBool, 0x6EFB988F547774B4, 0x044CE600, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(DatabindingWriteDataFloat, 0x14EA256C20AFB413, 0x044CE650, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(DatabindingWriteDataInt, 0xC8994726CCA3C094, 0x044CE6A0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
+    spec!(DecorRegisterNetworked, 0x7748093DBA78C8B0, 0x03CDA630, 3 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
+    spec!(DeleteCarriable, 0x50E65678F2F24D49, 0x03C06F40, 1 -> 0, [0x00: Ref(0)]),
     spec!(DeletePerschar, 0xB2A0083F03883A4B, 0x04BC92D0, 2 -> 0, [0x00: Arg]),
     spec!(DeleteScenarioPoint, 0xB0A5FD7C7E6B7201, 0x0445D230, 1 -> 0, [0x00: Arg]),
     spec!(DetachVolumeFromEntity, 0xE41AC3D7E6368A47, 0x04BC9390, 3 -> 0, [0x00: Arg, 0x08: Arg]),
+    spec!(DisablePlayerInteractiveFocusPreset, 0xBDA0EE0E3985B6EF, 0x044FE410, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(DoesItemHaveValidBase, 0x36387E8742391C9B, 0x03E83C90, 1 -> 1, [0x00: Arg]),
     spec!(DoesScenarioGroupExistHash, 0xC965D763891674AD, 0x0445D3A0, 1 -> 1, [0x00: Arg]),
     spec!(DoesThreadOwnThisEntity, 0xF272CA4D7752933E, 0x03C07940, 2 -> 1, [0x00: Arg]),
@@ -1140,16 +1345,21 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(GetCarrierAsHuman, 0x3720BA1186BBC2A9, 0x04BCA7E0, 2 -> 2, [0x00: Arg]),
     spec!(GetCarrierAsPed, 0x21FFB32BF647C197, 0x04BCA850, 2 -> 2, [0x00: Arg]),
     spec!(GetCollisionIntensity, 0x9DDC7D7B92A7E980, 0x03C08FF0, 2 -> 1, [0x00: Arg]),
+    spec!(GetColorFromName, 0x05064E36467E22D2, 0x044BE620, 5 -> 0, [0x00: Arg, 0x08: Out(0, 1), 0x10: Out(1, 1), 0x18: Out(2, 1), 0x20: Out(3, 1)]),
     spec!(GetConstructedDiscoveredCharacterName, 0xDC3E99DC717BEE65, 0x03C095F0, 3 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
     spec!(GetCurrentNumberOfLocalPhotos, 0x84E2FFF3873A9475, 0x03C092F0, 0 -> 1, []),
     spec!(GetCurrentPedWeaponAmmoType, 0xCAA011EC8184E65B, 0x04A82650, 4 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetDefaultUnarmedWeaponHash, 0x12D191DEF700EF66, 0x04A82C80, 2 -> 1, [0x00: Arg]),
     spec!(GetEntitiesInVolume, 0xD0BFF476779E8E5E, 0x03C09780, 3 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
+    spec!(GetEntitiesNearPoint, 0xF9ACE1E1A64A83B4, 0x03C096B0, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
+    spec!(GetEntityAnimCurrentTime, 0x61D7758C9D8ADFC7, 0x03C09840, 4 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(GetEntityCanBeDamaged, 0x0D0FFA028A20618C, 0x03C09B60, 2 -> 1, [0x00: Arg]),
     spec!(GetEntityCarryingFlag, 0x87A9219D7F7F889B, 0x03C09BC0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetEntityForwardVectorYx, 0x7704EFEB6CA5CF55, 0x03C0A6D0, 2 -> 2, [0x00: Arg]),
     spec!(GetEntityFromItem, 0x2B1050F111FB3F50, 0x03E85480, 1 -> 2, [0x00: Arg]),
+    spec!(GetEntityWorldPositionOfDimensions, 0xE85EAEBA0C025659, 0x03C0AB20, 4 -> 0, [0x00: Arg, 0x10: Out(0, 2), 0x18: Out(2, 2)]),
     spec!(GetFirstEntityPedIsCarrying, 0xB0D3D66927F932D5, 0x04BCAD20, 2 -> 2, [0x00: Arg]),
+    spec!(GetForcedWeather, 0x0A2C87B322A9F541, 0x03E88890, 2 -> 0, [0x00: Out(0, 1), 0x08: Out(1, 1)]),
     spec!(GetGameTimerNonScaledClipped, 0xDEFC528DB7C473AB, 0x03E857D0, 0 -> 1, []),
     spec!(GetHashOfThread, 0xCA4D7C2F8DB34762, 0x0445E410, 1 -> 1, [0x00: Arg]),
     spec!(GetHasPlayerDiscoveredCharacterNameSp, 0x84F88E65F88D0782, 0x044FF7A0, 3 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
@@ -1167,6 +1377,9 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(GetNumReservedAmbientPedsReady, 0x887E6440A3E97AAD, 0x04BCB7A0, 0 -> 1, []),
     spec!(GetObjectFromIndexedItem, 0xAFE31A23E7FECC6D, 0x03E86AD0, 1 -> 2, [0x00: Arg]),
     spec!(GetOptimalCarryConfig, 0x1B73B694CB0FF758, 0x03C09480, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(GetPedBlackboardBool, 0x67D296BAB670D188, 0x04BCBBB0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(GetPedBlackboardFloat, 0xEE704BA1A91A72B2, 0x04BCBC10, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(GetPedBlackboardHash, 0x4406F5C340A186E4, 0x04BCBC80, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetPedBrawlingStyle, 0xBBA013AE1394A641, 0x04BCC070, 2 -> 1, [0x00: Arg]),
     spec!(GetPedCombatAttribute, 0x91D61B1C33D4DFA6, 0x03CD2A40, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(GetPedCurrentHeldWeapon, 0xA8FED2547BDA3A0F, 0x04A85C40, 2 -> 1, [0x00: Arg]),
@@ -1181,6 +1394,7 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(GetPedInteractionPersonality, 0x4507736D2852C381, 0x04BCCD30, 2 -> 1, [0x00: Arg]),
     spec!(GetPedInTransportSeat, 0xE5C12AEA0013B4F5, 0x04BF46E0, 3 -> 2, [0x00: Arg, 0x10: Arg]),
     spec!(GetPedLastDroppedHat, 0x625203BDE08EB185, 0x04BCD0D0, 2 -> 2, [0x00: Arg]),
+    spec!(GetPedRegisterProp, 0x743FFF14B2F2D1C2, 0x0445E630, 4 -> 2, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(GetPedSeeingRange, 0x9D606DF3D4562840, 0x04BCD7E0, 2 -> 1, [0x00: Arg]),
     spec!(GetPerscharModelName, 0x39FE8C2E5FF208F9, 0x04BCDF30, 1 -> 1, [0x00: Arg]),
     spec!(GetPinnedMapEntity, 0x447C2625B8CA1D5B, 0x03C0C030, 1 -> 2, [0x00: Arg]),
@@ -1196,7 +1410,10 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(GetTrainCarriageTrailerNumber, 0x3CED96829F482E23, 0x04A80060, 2 -> 1, [0x00: Arg]),
     spec!(GetTrainModelFromTrainConfigByCarIndex, 0x60660F2A720A095E, 0x04A82370, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(GetVehicleFromIndexedItem, 0xE8C8E64C1A873751, 0x03E88100, 1 -> 2, [0x00: Arg]),
+    spec!(GetVolumeBounds, 0x0D239F60A8C8E665, 0x04A875C0, 3 -> 0, [0x00: Arg, 0x08: Out(0, 2), 0x10: Out(2, 2)]),
+    spec!(GetWeaponObjectFromPed, 0x4BFA2EE339598764, 0x04A87B70, 2 -> 2, [0x00: Arg]),
     spec!(HasPedBeenShovedRecently, 0x9EC01035D60317DA, 0x04BCEEE0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(HasPedEmotionalPresetLoaded, 0xD96A260621C6FB4D, 0x04BCEDA0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(HasPedShotRecently, 0x94781DCF48244D67, 0x04BCEF40, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(HasPropSetLoaded2, 0xB29582692F6F5410, 0x04502790, 1 -> 1, [0x00: Arg]),
     spec!(HasTrainLoaded, 0x2AF6DFA142C3B5D1, 0x04A88370, 2 -> 1, [0x00: Arg]),
@@ -1207,12 +1424,14 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(IsAnimalSkinned, 0xE63EAC6E775AA9B4, 0x04BCF4C0, 2 -> 1, [0x00: Arg]),
     spec!(IsAnyConversationPlaying, 0x0FE6A1905D353621, 0x04BF5520, 1 -> 1, [0x00: Arg]),
     spec!(IsBlipAttachedToAnyEntity, 0x7072A1E116098987, 0x044BFDE0, 1 -> 1, [0x00: Arg]),
+    spec!(IsCamDataDictLoaded, 0x1A708DE222F483A5, 0x03CD3C60, 1 -> 1, [0x00: Arg]),
     spec!(IsEntityBeingDamagedByFire, 0x2308366D5BBABA6D, 0x03C0DCF0, 2 -> 1, [0x00: Arg]),
     spec!(IsEntityConsumedByFire, 0x3F29A69C323DACAA, 0x03C0DD50, 2 -> 1, [0x00: Arg]),
     spec!(IsEntityFrozen, 0xA848BFF0F7C2B682, 0x03C0DE10, 2 -> 1, [0x00: Arg]),
     spec!(IsEntityFullyLooted, 0xFD17A8A9721BE166, 0x03C0DE70, 2 -> 1, [0x00: Arg]),
     spec!(IsEntityOnTrainTrack, 0x4B42F2AA7A8534F5, 0x03C0E380, 2 -> 1, [0x00: Arg]),
     spec!(IsExplosionInVolume, 0x3036EF851DB7DD5B, 0x03C0EA40, 2 -> 1, [0x00: Arg, 0x08: Arg]),
+    spec!(IsInteriorEntitySetValid, 0x8EF037D92A900E8F, 0x03E935D0, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(IsModelAnObject, 0xF3059961D8B11E46, 0x044605A0, 1 -> 1, [0x00: Arg]),
     spec!(IsPedArrestingAnyPed, 0x2AD242DA563387A9, 0x044C0480, 2 -> 1, [0x00: Arg]),
     spec!(IsPedClimbingLadder, 0x4972AD4AA69BCBDB, 0x04BCFEC0, 2 -> 1, [0x00: Arg]),
@@ -1223,12 +1442,16 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(IsPedInvestigating, 0xADB747C08A7C562C, 0x04BD0DA0, 2 -> 1, [0x00: Arg]),
     spec!(IsPedInAnyConversation, 0xEE263907AB4E780E, 0x04BF5E10, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(IsPedInNavigableWater, 0xE6F8F3C623772F98, 0x04BD0B70, 2 -> 1, [0x00: Arg]),
+    spec!(IsPedInPoint, 0xAF04EE80F87F8954, 0x04BD0C70, 6 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg]),
+    spec!(IsPedLookingAtCoord, 0x1C090F3BAF70AFAC, 0x044C0760, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(IsPedOnTransportEntity, 0x1231FF17EA610A49, 0x04BF6150, 4 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(IsPedUsingActionMode2, 0x518ED3FC144DF729, 0x04BD1DB0, 2 -> 1, [0x00: Arg]),
     spec!(IsPedVisibilityTracked, 0x17786714AEFDCF83, 0x04BD1D50, 2 -> 1, [0x00: Arg]),
     spec!(IsPersistentCharacterDead, 0x59F8BD2814674C73, 0x04BD1E10, 2 -> 1, [0x00: Arg]),
     spec!(IsPlayerFreeFocusing, 0xF8F71B7DE5AE4019, 0x045032B0, 1 -> 1, [0x00: Arg]),
     spec!(IsScenarioBlockingAreaValid, 0x144626C96E5A0634, 0x04460170, 1 -> 1, [0x00: Arg]),
+    spec!(IsScriptedConversationCreated, 0x282AFA82276AFB26, 0x04BF6850, 1 -> 1, [0x00: Arg]),
+    spec!(IsScriptedConversionOngoing, 0xF5F5E1980FE3A8F1, 0x04BF6970, 1 -> 1, [0x00: Arg]),
     spec!(IsTextureInDict, 0x42128CC45D5AE796, 0x03C0F1A0, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(IsTrackedEntityVisible, 0xD043456D3733248E, 0x03C0F330, 2 -> 1, [0x00: Arg]),
     spec!(IsTransportSeatOccupied, 0xC2F89CE1D1D1F9FD, 0x04BF6BF0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
@@ -1248,6 +1471,7 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(ItemdatabaseIsBundleValid, 0x916359D1BCF77ED5, 0x03E8DEB0, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(ItemdatabaseIsKeyValid, 0x77CCC02E92A2AE4E, 0x03E8E030, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(ItemdatabaseReleaseItemCollection, 0x056CC52134484912, 0x03E8E280, 1 -> 1, [0x00: Arg]),
+    spec!(LoadCameraDataDict, 0x389BC6BE95B2DDB0, 0x03CD4C30, 1 -> 0, [0x00: Arg]),
     spec!(MakePedReload, 0x008104EC861E1AEE, 0x04A8BDA0, 2 -> 1, [0x00: Arg]),
     spec!(ModifyPlayerUiPrompt, 0x0F91BE31F8AE2B9E, 0x04504080, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(ModifyPlayerUiPromptForPed, 0x0658B9CA5C24C812, 0x04504010, 6 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
@@ -1277,6 +1501,11 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(RemoveEntityFromEntityMask, 0x800ACB87A9587917, 0x03C10F60, 2 -> 0, [0x00: Arg]),
     spec!(RemoveMotionTypeAsset, 0xBB6F93202184D4BE, 0x04BD4040, 3 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(RemoveNavmeshBlockingVolume, 0x3846911DD3783C1E, 0x04BD4140, 1 -> 0, [0x00: Arg]),
+    spec!(RemovePedBlackboardBool, 0xACC865CD59098413, 0x04BD4210, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(RemovePedBlackboardFloat, 0xE47FDF45BEEE761A, 0x04BD4270, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(RemovePedBlackboardHash, 0xBDEA986FF1E8C879, 0x04BD42D0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(RemovePedBlackboardInt, 0x587EC1987E48ABD7, 0x04BD4330, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(RemovePedEmotionalPreset, 0xFE57DAA503C454E7, 0x04BD3D80, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(RemovePedFromMount, 0x3AE77C56ACC848DE, 0x04BD4450, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(RemovePedStayOutVolume, 0x2D24BE0AF354BFB3, 0x04BD45B0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(RemovePropFromMinimap, 0x5DD14C111FA80156, 0x044C2170, 1 -> 0, [0x00: Arg]),
@@ -1284,6 +1513,7 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(RemoveTarget, 0xC2735C01B8F8163D, 0x03CD5E70, 4 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(RequestEntityVisibilityTracking, 0xC5B54E29C0F739E9, 0x03C118D0, 2 -> 0, [0x00: Arg]),
     spec!(RequestMotionTypeAsset, 0x656E61FC0815DAF4, 0x04BD4920, 3 -> 0, [0x00: Arg, 0x08: Arg]),
+    spec!(RequestPedEmotionalPreset, 0x52E66EA0A3C3AA15, 0x04BD47D0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(RequestPropSet2, 0xA70C535418D0A6E6, 0x045059B0, 1 -> 1, [0x00: Arg]),
     spec!(RequestThreadExit, 0xA8529B93821B9BCE, 0x04461290, 1 -> 0, [0x00: Arg]),
     spec!(ReserveAmbientPeds, 0x2570FD4B126A7D4C, 0x04BD4A60, 1 -> 0, [0x00: Arg]),
@@ -1304,9 +1534,11 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetEntityLockonPointOffset, 0x46014ACA5080CF66, 0x03C15740, 4 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetEntityRotationParallelToLine, 0xAC03F3022BA44764, 0x03C14C80, 7 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg]),
     spec!(SetEntityThreatTier, 0x734164F8B4BC9453, 0x03C14E30, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
+    spec!(SetEventTrackerForPed, 0xC2C39DAF44E1BE22, 0x03C150D0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetItemInteractionState, 0xCAC66A344CAC8F2A, 0x044C3680, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetLightsColorForEntity, 0x9DD690B6913D5986, 0x03C15510, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(SetLightsIntensityForEntity, 0x53A80D1BF83F0785, 0x03C155C0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetMaterialFillLevelForEntity, 0x4D610E569969AA00, 0x03C158E0, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(SetMaxWantedLevel2, 0xEA51341D15921F32, 0x03E90BC0, 1 -> 0, [0x00: Arg]),
     spec!(SetMillisecondsPerGameMinute, 0xB7253097FB1124C7, 0x03CD7780, 1 -> 0, [0x00: Arg]),
     spec!(SetMinimapFowShouldUpdate, 0x0815AC2C9CD55EF4, 0x044C36E0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
@@ -1317,7 +1549,12 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetObjectKickable, 0x2B67D96048FE825B, 0x04C17370, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetObjectTargettableFocus, 0xB8E55F715DD8ED17, 0x04C17560, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetPausemapCoordsWithRadius, 0xB8D738A41F77B3E7, 0x044C3850, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg]),
+    spec!(SetPedActivateWoundEffect, 0x18E46995002AB260, 0x04BD5A60, 9 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x30: Arg, 0x40: Arg]),
     spec!(SetPedActivePlayerType, 0x378F4D204D7A52F1, 0x04BD7860, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetPedBlackboardBool, 0xE734F08A346BFE06, 0x04BD7BF0, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
+    spec!(SetPedBlackboardFloat, 0xB0141D42BC83F724, 0x04BD7C60, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
+    spec!(SetPedBlackboardHash, 0x30E9A1F2589D3629, 0x04BD7CC0, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
+    spec!(SetPedBlackboardInt, 0xB3C09450A0ACFEF3, 0x04BD7D20, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(SetPedBrawlingStyle, 0xD7732A927457C33B, 0x04BD7E70, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedCanBeLassoed, 0x20881BB60296BC49, 0x04BD7FF0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedCombatAttributeHash, 0xBE1B8DA3428AAFFE, 0x03CD7BC0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
@@ -1325,6 +1562,8 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetPedCombatStyle, 0x8BC575A37533FAF9, 0x03CD7E50, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(SetPedCombatStyleMod, 0x5917EB1574E171CA, 0x03CD7DC0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetPedDamageCleanliness, 0xFE57F85A8AD78DFE, 0x04BD86D0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(SetPedDefensiveSphereAttachedToEntity, 0x9BF4C613E7ABDE83, 0x03CD8180, 9 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg]),
+    spec!(SetPedDesiredLocoMotionType, 0x13334B63760A1852, 0x04BD8A40, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedDesiresGroup, 0x9985AF28452D5CEE, 0x04BD8BC0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedHealthConfig, 0xFC4BC5C80947D031, 0x04BD9160, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedInteractionPersonality, 0xF8EFA055DB37D109, 0x04BD94E0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
@@ -1336,6 +1575,7 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetPedUseTransportSeatPreference, 0x8D7698A948F860B3, 0x04BF9090, 7 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg]),
     spec!(SetPedVoiceVolume, 0xDBD39D942FA529E0, 0x04BDBB00, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedWeaponAttachPointVisibility, 0xA3F368F3981DE533, 0x04A90C90, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
+    spec!(SetPerscharSchedule, 0x513A2986E7829A0C, 0x04BDAFB0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetPlayerCanPickupHat, 0x109F8E3B535BA223, 0x04507D10, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetPlayerGreetDisabledForPed, 0xEAC984ABE6E8C3C0, 0x04BDB1A0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetPlayerLocalAccuracyFloorModifier, 0x04319582B1596E77, 0x04508200, 2 -> 0, [0x00: Arg, 0x08: Arg]),
@@ -1348,20 +1588,29 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetTrainLeaveStation, 0x88B978908781BCB8, 0x04A962D0, 2 -> 0, [0x00: Arg]),
     spec!(SetTrainStopsForStations, 0x55E0FF6EBE7D3FC8, 0x04A91790, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetVehicleRoadLinkForced, 0x29FD7AC33D19D987, 0x04A94410, 6 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
+    spec!(SetWhistleConfigForPed, 0x7439640C669C97E5, 0x04BF86D0, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(ShouldUse24HourClock, 0xCBA0BB22FE8830DF, 0x03E92380, 0 -> 1, []),
     spec!(ShouldUseMetricMeasurements2, 0x45ADEEF5A743238A, 0x03E923D0, 0 -> 1, []),
     spec!(ShouldUseMetricTemperature, 0x8A4554B000B550CD, 0x03E92420, 0 -> 1, []),
     spec!(ShouldUseMetricWeight, 0x1247A15D70DBEA80, 0x03E92470, 0 -> 1, []),
+    spec!(SimulatedRouteCreate, 0x547C02B702A44CA5, 0x04462BC0, 4 -> 1, [0x00: Arg, 0x10: Arg]),
     spec!(SimulatedRouteDelete, 0x04D9119AB6F82F1B, 0x04462C30, 1 -> 0, [0x00: Arg]),
     spec!(SimulatedRouteExists, 0x7280A1F49A57E694, 0x04462C80, 1 -> 1, [0x00: Arg]),
     spec!(StopAllScriptedConversions, 0x4877AC4CC9AA6EB7, 0x04BF0670, 3 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
     spec!(TaskBoardVehicle, 0x7C8340831AC2E852, 0x04BF9CB0, 8 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg]),
     spec!(TaskForceFireAtEntityWhileAiming, 0xCE08AD99DBE913D0, 0x044C5A50, 7 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg]),
+    spec!(TaskGuardDefensiveArea, 0x89453293E0364CC6, 0x044C6940, 8 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg]),
+    spec!(TaskIntimidated2, 0xE88E5D776CC533E5, 0x044C6CE0, 10 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg]),
     spec!(TaskJump2, 0xEC828DAB6EF7CEFC, 0x044C6E60, 6 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(TaskKnockedOutSetDuration, 0x1E908484004ADF5C, 0x044C6FB0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(TaskKnockedOutSetTuning, 0x3CE6C12574E0209C, 0x044C6F50, 3 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(TaskUseNearestScenarioToCoord, 0x9991D4F1CDD40215, 0x044C8AD0, 10 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg]),
     spec!(TaskVehicleAddNextDestination, 0x143AE814E2EDA7EB, 0x044C8D50, 4 -> 0, [0x00: Arg, 0x10: Arg]),
+    spec!(TaskVehicleDriveToDestination2, 0x2C331D45C6EF8C46, 0x044C91C0, 9 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg]),
+    spec!(TaskVehicleDriveToPoint2, 0xE17418369ADB5767, 0x044C9310, 7 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg]),
+    spec!(TogglePlayerPedFlinch, 0xD4EBCC4AF61C873A, 0x04BDC610, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(TriggerMusicEventWithHash, 0x4B2BD70BFA29E6A0, 0x04BFA2B0, 1 -> 1, [0x00: Arg]),
+    spec!(TriggerTrainWhistle, 0x9CA33D4D301EDD13, 0x04A964D0, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(UilogClearCachedObjective, 0xD884BE07200F2BE8, 0x044BC7A0, 0 -> 0, []),
     spec!(UiPromptClearHorizontalOrientation, 0xBEBD6CD59F6ACA73, 0x044FBB20, 1 -> 0, [0x00: Arg]),
     spec!(UiPromptContextSetPoint, 0xD3C7B04C517B3A11, 0x0450AD80, 3 -> 0, [0x00: Arg, 0x08: Arg]),
@@ -1397,6 +1646,7 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(UiPromptSetType, 0x6406DC4E0B5A3BAF, 0x0450C050, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(UiPromptSetUrgentPulsingEnabled, 0xF70580D33A0BD711, 0x0450C0A0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(UiPromptSetVisible, 0x021F8A118EDEA533, 0x0450C0F0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
+    spec!(UnloadCameraDataDict, 0x6C6C9CD486741BC3, 0x03CD9B40, 1 -> 0, [0x00: Arg]),
     spec!(UnpinMapEntity, 0xC812A8A62D46387A, 0x03C17B00, 1 -> 0, [0x00: Arg]),
     spec!(UnreserveAmbientPeds, 0x859AE38E82B18F59, 0x04BDCA30, 1 -> 0, [0x00: Arg]),
     spec!(UpdatePedWoundEffect, 0x726EE0B6994E3488, 0x04BDCA80, 3 -> 0, [0x00: Arg, 0x10: Arg]),
@@ -1414,6 +1664,14 @@ pub enum FieldSource {
     /// The address of backend scratch cells `slot..slot + cells` that the
     /// wrapper writes an output into.
     Output { slot: usize, cells: usize },
+    /// The address of backend scratch cells `slot..slot + cells` holding the
+    /// logical argument at this index, which the wrapper reads through.
+    Reference {
+        index: usize,
+        kind: ValueKind,
+        slot: usize,
+        cells: usize,
+    },
 }
 
 /// One encoded byte range of a wrapper's argument cells.
@@ -1467,6 +1725,19 @@ impl WrapperSpec {
                             cells: cells.into(),
                         },
                     ),
+                    Ref(slot) => {
+                        let kind = kinds[next];
+                        next += 1;
+                        (
+                            8,
+                            FieldSource::Reference {
+                                index: next - 1,
+                                kind,
+                                slot: slot.into(),
+                                cells: kind_cells(kind),
+                            },
+                        )
+                    }
                 };
                 FieldInfo {
                     offset: offset as usize,
@@ -1484,6 +1755,35 @@ impl WrapperSpec {
             Out(slot, cells) => Some((usize::from(slot), usize::from(cells))),
             _ => None,
         })
+    }
+
+    /// The scratch ranges (`slot`, `cells`) that carry arguments by
+    /// reference, in layout order.
+    pub fn references(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        let kinds = self.native.info().arguments;
+        let mut next = 0;
+        self.layout.iter().filter_map(move |&At(_, put)| match put {
+            Arg | Packed => {
+                next += 1;
+                None
+            }
+            Ref(slot) => {
+                next += 1;
+                Some((usize::from(slot), kind_cells(kinds[next - 1])))
+            }
+            _ => None,
+        })
+    }
+}
+
+/// Cells one logical value takes: two for handles and vectors.
+fn kind_cells(kind: ValueKind) -> usize {
+    match kind {
+        ValueKind::Entity
+        | ValueKind::PersistentCharacter
+        | ValueKind::Vector
+        | ValueKind::WorldPosition => 2,
+        _ => 1,
     }
 }
 
@@ -1598,13 +1898,15 @@ impl<I: WrapperInvoker> ScarlettBackend<I> {
         &mut self.invoker
     }
 
-    /// `scratch` is the address of this call's [`Scratch`] cells.
+    /// `scratch` is the address of this call's [`Scratch`] cells; `staged`
+    /// receives what must be in them before the call (`Ref` arguments).
     fn encode(
         &self,
         spec: &WrapperSpec,
         arguments: &[Value],
         cells: &mut [u64; ARG_CELLS],
         scratch: u64,
+        staged: &mut [u64; SCRATCH_CELLS],
     ) -> Result<(), NativeError> {
         let mut bytes = [0_u8; ARG_CELLS * 8];
         let mut next = arguments.iter().enumerate();
@@ -1646,6 +1948,25 @@ impl<I: WrapperInvoker> ScarlettBackend<I> {
                     let address = scratch + (slot * 8) as u64;
                     bytes[at..at + 8].copy_from_slice(&address.to_le_bytes());
                 }
+                Ref(slot) => {
+                    let (index, value) = next.next().ok_or(NativeError::ArgumentCount {
+                        expected: spec.native.info().arguments.len(),
+                        actual: arguments.len(),
+                    })?;
+                    let (slot, width) = (usize::from(slot), kind_cells(value.kind()));
+                    if slot + width > SCRATCH_CELLS || (width > 1 && slot % 2 != 0) {
+                        return Err(NativeError::CallFailed);
+                    }
+                    let mut value_bytes = [0_u8; 16];
+                    if !self.write_arg(&mut value_bytes, 0, *value)? {
+                        return Err(NativeError::InvalidArgument { index });
+                    }
+                    for (i, chunk) in value_bytes.as_chunks::<8>().0[..width].iter().enumerate() {
+                        staged[slot + i] = u64::from_le_bytes(*chunk);
+                    }
+                    let address = scratch + (slot * 8) as u64;
+                    bytes[at..at + 8].copy_from_slice(&address.to_le_bytes());
+                }
             }
         }
         if next.next().is_some() {
@@ -1653,7 +1974,7 @@ impl<I: WrapperInvoker> ScarlettBackend<I> {
                 expected: spec
                     .layout
                     .iter()
-                    .filter(|a| matches!(a.1, Arg | Packed))
+                    .filter(|a| matches!(a.1, Arg | Packed | Ref(_)))
                     .count(),
                 actual: arguments.len(),
             });
@@ -1690,6 +2011,21 @@ impl<I: WrapperInvoker> ScarlettBackend<I> {
             }
         }
         Ok(true)
+    }
+
+    /// One pointer output of kind `kind` from its scratch cells.
+    fn decode_output(&mut self, kind: ValueKind, cells: &[u64]) -> Result<Value, NativeError> {
+        if cells.len() != kind_cells(kind)
+            || matches!(
+                kind,
+                ValueKind::Unit | ValueKind::Projection | ValueKind::Ground
+            )
+        {
+            return Err(NativeError::InvalidResult);
+        }
+        let mut padded = [0_u64; RESULT_CELLS];
+        padded[..cells.len()].copy_from_slice(cells);
+        self.decode(kind, &padded, &[])
     }
 
     /// `outputs` holds the scratch cells of each `Out`, in layout order.
@@ -1771,11 +2107,22 @@ impl<I: WrapperInvoker> NativeBackend for ScarlettBackend<I> {
     }
 
     fn invoke(&mut self, native: Native, arguments: &[Value]) -> Result<Value, NativeError> {
+        let mut outputs = [Value::Unit; crate::MAX_OUTPUTS];
+        let len = native.info().outputs.len().min(outputs.len());
+        self.invoke_with_outputs(native, arguments, &mut outputs[..len])
+    }
+
+    fn invoke_with_outputs(
+        &mut self,
+        native: Native,
+        arguments: &[Value],
+        outputs: &mut [Value],
+    ) -> Result<Value, NativeError> {
         if self.trace.is_none() {
-            return self.invoke_cells(native, arguments, &mut None);
+            return self.invoke_cells(native, arguments, outputs, &mut None);
         }
         let mut cells = None;
-        let outcome = self.invoke_cells(native, arguments, &mut cells);
+        let outcome = self.invoke_cells(native, arguments, outputs, &mut cells);
         if let Some(trace) = self.trace.as_mut() {
             trace.record(native, arguments, cells.as_ref(), &outcome);
         }
@@ -1790,9 +2137,15 @@ impl<I: WrapperInvoker> ScarlettBackend<I> {
         &mut self,
         native: Native,
         arguments: &[Value],
+        outputs: &mut [Value],
         cells: &mut Option<CallCells>,
     ) -> Result<Value, NativeError> {
         let spec = spec(native).ok_or(NativeError::Unavailable(native))?;
+        let info = native.info();
+        let pointer_outputs = info.result != ValueKind::Ground;
+        if pointer_outputs && outputs.len() != info.outputs.len() {
+            return Err(NativeError::Unavailable(native));
+        }
         if !self.verified.contains(&native) {
             return Err(NativeError::Unavailable(native));
         }
@@ -1804,7 +2157,19 @@ impl<I: WrapperInvoker> ScarlettBackend<I> {
         let mut scratch = Scratch([0; SCRATCH_CELLS]);
         let address = scratch.0.as_mut_ptr().expose_provenance();
         let mut args = [0_u64; ARG_CELLS];
-        self.encode(spec, arguments, &mut args, address as u64)?;
+        let mut staged = [0_u64; SCRATCH_CELLS];
+        self.encode(spec, arguments, &mut args, address as u64, &mut staged)?;
+        if spec.references().next().is_some() {
+            // SAFETY: `scratch` is alive, aligned and not otherwise borrowed;
+            // writing through its exposed address puts the by-reference
+            // arguments where the wrapper reads them.
+            unsafe {
+                std::ptr::write_volatile(
+                    std::ptr::with_exposed_provenance_mut::<[u64; SCRATCH_CELLS]>(address),
+                    staged,
+                );
+            }
+        }
         let mut results = [0_u64; RESULT_CELLS];
         let sent = args;
         let called = self.invoker.call(spec.rva, &mut args, &mut results);
@@ -1821,11 +2186,21 @@ impl<I: WrapperInvoker> ScarlettBackend<I> {
                 address,
             ))
         };
-        let outputs: Vec<&[u64]> = spec
+        let scratch_outputs: Vec<&[u64]> = spec
             .outputs()
             .map(|(slot, cells)| &written[slot..slot + cells])
             .collect();
-        self.decode(native.info().result, &results, &outputs)
+        if !pointer_outputs {
+            return self.decode(info.result, &results, &scratch_outputs);
+        }
+        if scratch_outputs.len() != outputs.len() {
+            return Err(NativeError::InvalidResult);
+        }
+        let result = self.decode(info.result, &results, &[])?;
+        for ((slot, &kind), cells) in outputs.iter_mut().zip(info.outputs).zip(scratch_outputs) {
+            *slot = self.decode_output(kind, cells)?;
+        }
+        Ok(result)
     }
 }
 
@@ -1989,7 +2364,7 @@ mod tests {
             let logical = spec
                 .layout
                 .iter()
-                .filter(|at| matches!(at.1, Arg | Packed))
+                .filter(|at| matches!(at.1, Arg | Packed | Ref(_)))
                 .count();
             assert_eq!(logical, info.arguments.len(), "{}", info.name);
             let wide = |kind: &ValueKind| {
@@ -2016,6 +2391,10 @@ mod tests {
                         kinds.next();
                         4
                     }
+                    Ref(_) => {
+                        kinds.next();
+                        8
+                    }
                     Int(_) | Out(..) => 8,
                     F32(_) | I32(_) => 4,
                 };
@@ -2029,7 +2408,7 @@ mod tests {
             // Outputs fit the scratch without overlapping, and two-cell
             // outputs are 16-byte aligned.
             let mut used = [false; SCRATCH_CELLS];
-            for (slot, cells) in spec.outputs() {
+            for (slot, cells) in spec.outputs().chain(spec.references()) {
                 assert!(cells > 0 && slot + cells <= SCRATCH_CELLS, "{}", info.name);
                 assert!(
                     cells == 1 || slot % 2 == 0,
@@ -2041,10 +2420,21 @@ mod tests {
                     *cell = true;
                 }
             }
-            let outputs = spec.outputs().count();
+            let outputs: Vec<_> = spec.outputs().collect();
             match info.result {
-                ValueKind::Ground => assert_eq!(outputs, 2, "{}", info.name),
-                _ => assert_eq!(outputs, 0, "{} has undecoded outputs", info.name),
+                ValueKind::Ground => assert_eq!(outputs.len(), 2, "{}", info.name),
+                _ => {
+                    assert_eq!(
+                        outputs.len(),
+                        info.outputs.len(),
+                        "{} outputs differ from the catalog",
+                        info.name
+                    );
+                    assert!(info.outputs.len() <= crate::MAX_OUTPUTS, "{}", info.name);
+                    for (&(_, cells), &kind) in outputs.iter().zip(info.outputs) {
+                        assert_eq!(cells, kind_cells(kind), "{} output width", info.name);
+                    }
+                }
             }
             let result_cells = match info.result {
                 ValueKind::Unit => 0,

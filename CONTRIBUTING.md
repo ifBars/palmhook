@@ -54,7 +54,11 @@ Include the check output in the pull request.
 
 ### The generator
 
-`tools/gen_named_natives.py <rdr3 natives.json> <index.json>` adds named natives in bulk, typed from alloc8or's RDR3 native database (download it yourself; it is not in this repository). It rewrites everything between the `// generated: gen_named_natives.py` markers. After it runs: `cargo fmt`, the static check, the emulator, and the real-image test. Natives that fail a check go into `tools/generated-excluded.json` with the reason, and the generator is run again.
+`tools/gen_named_natives.py <rdr3 natives.json> <index.json> [<gta5 natives.json>]` adds named natives in bulk. Download the databases separately. Supply both to regenerate the full catalog. The tool rewrites everything between the `// generated: gen_named_natives.py` markers. Run `cargo fmt`, the static check, the emulator and the real-image test after generating. Record rejected natives in `tools/generated-excluded.json` and rerun the generator. When the emulator cannot see an output written because the store sits behind an engine lookup, you may trace the pointer through the disassembly instead. Add the native to `tools/reviewed-pointer-stores.json` with its path and every store through the pointer, and explain the path in the pull request.
+
+### Names for hash-only natives
+
+`tools/infer_native_names.py <exe> <index.json> <scripts dir> <rdr3 natives.json> website/native-names.json` regenerates the explorer's probable names and name prefixes (see [Natives](docs/natives.md#natives-known-only-by-hash)). Run it with `--holdout 0.2` instead of an output path to measure its accuracy on known names, and include that line in the pull request. A name you find another way belongs in the same file with your evidence as its `source`.
 
 ## Code style
 

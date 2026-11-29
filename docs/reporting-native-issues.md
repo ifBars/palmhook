@@ -67,6 +67,6 @@ Try the call with `VI_COMPANION_MUTATION=1`. Without it every state-changing nat
 
 ## Before you file
 
-- Check that `verified_wrappers` in the menu receipt is 1191 and `failed_wrappers` is 0. Fewer means the runtime or game build differs; file a bug report instead.
+- Check that `verified_wrappers` in the menu receipt is 1430 and `failed_wrappers` is 0. Fewer means the runtime or game build differs; file a bug report instead.
 - For generated natives (no typed helper), the argument types come from RDR2 and may not mean the same thing here. That is worth reporting, with what you tried.
 - Search the existing issues for the native's name.

@@ -71,6 +71,7 @@ fn catalog_json() -> String {
         .map(|&(hash, native)| {
             let info = native.info();
             let arguments: Vec<String> = info.arguments.iter().map(|k| json(&format!("{k:?}"))).collect();
+            let outputs: Vec<String> = info.outputs.iter().map(|k| json(&format!("{k:?}"))).collect();
             let profile = spec(native).map_or("null".to_string(), |s| {
                 let fields: Vec<String> = s
                     .fields()
@@ -81,10 +82,11 @@ fn catalog_json() -> String {
                                 format!("\"argument\":{index},\"kind\":{}", json(&format!("{kind:?}")))
                             }
                             FieldSource::Constant(value) => format!("\"constant\":{}", json(value)),
-                            // The website lists pointer outputs as backend-supplied constants.
-                            FieldSource::Output { slot, cells } => format!(
-                                "\"constant\":{}",
-                                json(&format!("&scratch[{slot}..{}]", slot + cells))
+                            FieldSource::Output { slot, cells } => format!("\"scratch\":[{slot},{cells}]"),
+                            // An argument the wrapper reads through a pointer.
+                            FieldSource::Reference { index, kind, .. } => format!(
+                                "\"argument\":{index},\"kind\":{},\"reference\":true",
+                                json(&format!("{kind:?}"))
                             ),
                         };
                         format!("{{\"offset\":{},\"size\":{},{source}}}", f.offset, f.size)
@@ -99,12 +101,13 @@ fn catalog_json() -> String {
                 )
             });
             format!(
-                "{{\"namespace\":{},\"name\":{},\"operation\":{},\"hash\":\"{hash:#018X}\",\"arguments\":[{}],\"result\":{},\"mutates\":{},\"scarlett\":{profile}}}",
+                "{{\"namespace\":{},\"name\":{},\"operation\":{},\"hash\":\"{hash:#018X}\",\"arguments\":[{}],\"result\":{},\"outputs\":[{}],\"mutates\":{},\"scarlett\":{profile}}}",
                 json(info.namespace),
                 json(info.name),
                 json(&format!("{native:?}")),
                 arguments.join(","),
                 json(&format!("{:?}", info.result)),
+                outputs.join(","),
                 info.mutates
             )
         })

@@ -117,6 +117,12 @@ pub(crate) fn definitions() -> String {
         for line in returns(info.result) {
             let _ = writeln!(out, "---@return {line}");
         }
+        // Values the native writes through pointers follow its result.
+        for &kind in info.outputs {
+            for line in returns(kind) {
+                let _ = writeln!(out, "---@return {line}");
+            }
+        }
         let _ = writeln!(
             out,
             "function natives.{}({}) end",

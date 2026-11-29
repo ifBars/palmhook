@@ -56,7 +56,7 @@ function matcher(): (row: Row) => boolean {
   }
   const terms = text.toLowerCase().split(/\s+/);
   return (row) => {
-    const haystack = `${row.n} ${row.dn ?? ""} ${row.h} ${row.r ?? ""} ${row.ns} ${row.s?.op ?? ""} ${row.un ? "unnamed" : ""}`.toLowerCase();
+    const haystack = `${row.n} ${row.dn ?? ""} ${row.np ?? ""} ${row.h} ${row.r ?? ""} ${row.ns} ${row.s?.op ?? ""} ${row.un ? "unnamed" : ""}`.toLowerCase();
     return terms.every((term) => haystack.includes(term.replace(/^0x0*/, "0x")) || haystack.includes(term));
   };
 }
@@ -171,7 +171,8 @@ function declaration(row: Row) {
     names.set(base, n);
     return `${kind} ${n > 1 ? base + n : base}`;
   });
-  return `// ${row.s.op}\n${row.s.ret === "Unit" ? "void" : row.s.ret} ${row.dn ?? row.n}(${args.join(", ")});`;
+  const output = row.s.out ? `\n// Pointer outputs: ${row.s.out.join(", ")}` : "";
+  return `// ${row.s.op}${output}\n${row.s.ret === "Unit" ? "void" : row.s.ret} ${row.dn ?? row.n}(${args.join(", ")});`;
 }
 
 function levels(row: Row) {
@@ -205,7 +206,15 @@ function layoutTable(row: Row) {
   const reads = row.s?.e ? ranges(row.s.e.reads) : null;
   const body = fields
     .map((f) => {
-      const source = f.constant !== undefined ? `<span class="nx-const">const ${f.constant}</span>` : `${row.s!.args[f.argument!]} <small>argument ${f.argument! + 1}</small>`;
+      let source;
+      if (f.scratch) {
+        const [slot, cells] = f.scratch;
+        source = `Output pointer <small>scratch ${slot}–${slot + cells - 1}</small>`;
+      } else if (f.constant !== undefined) {
+        source = `<span class="nx-const">const ${f.constant}</span>`;
+      } else {
+        source = `${row.s!.args[f.argument!]} <small>argument ${f.argument! + 1}${f.reference ? " by reference" : ""}</small>`;
+      }
       const read = reads ? (covered(f, reads) ? `<span class="is-pass">read</span>` : `<span class="is-open">ignored</span>`) : "–";
       return `<tr><td><code>${f.offset} <small>(${hex(f.offset)})</small></code></td><td>${f.size}</td><td>${source}</td><td>${read}</td></tr>`;
     })
@@ -221,7 +230,7 @@ function examplesBlock(row: Row) {
   if (!row.s) {
     return `<section class="nx-section"><h3>Using it</h3><p>This native has no reviewed signature yet, so the SDK does not offer it. Adding one takes a signature from the scripts' call sites, a cell layout, and the checks described in <a href="docs/natives.html">Natives and builds</a>.</p></section>`;
   }
-  const code = examples(row.s.op, row.h, row.s.args, row.s.ret);
+  const code = examples(row.s.op, row.h, row.s.args, row.s.ret, row.s.out);
   const tabs = (["rust", "lua", "raw"] as const).filter((k) => code[k]);
   if (!tabs.includes(language as never)) language = tabs[0];
   const names: Record<string, string> = { rust: "Rust", lua: "Lua", raw: "By hash" };
@@ -242,12 +251,15 @@ function usage(row: Row) {
 function nameNote(row: Row) {
   if (!row.un) return "";
   const named = row.dn ? `Named by ${row.dns}. ` : "";
+  const start = row.np
+    ? ` Its real name starts with <code>${row.np}</code>: wrappers are laid out alphabetically by name, and this one sits between two named neighbours that share that prefix.`
+    : "";
   const ns = row.nsi
     ? ` Its namespace is inferred: the nearest named wrappers on both sides of its address are ${row.ns} natives.`
     : row.ns === "UNNAMED"
       ? " Its neighbouring wrappers do not agree on a namespace."
       : "";
-  return `<p class="nx-note">${named}The scripts call this native only by hash, so it has no recorded name. Hashes cannot be reversed into names.${ns}</p>`;
+  return `<p class="nx-note">${named}The scripts call this native only by hash, so it has no recorded name. Hashes cannot be reversed into names.${start}${ns}</p>`;
 }
 
 /** How show() records the selection: a new history entry (clicks), the current one (arrow keys, page load), or none (Back and Forward). */

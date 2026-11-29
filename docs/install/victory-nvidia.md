@@ -1,6 +1,6 @@
 # Install on VIctory-NVIDIA
 
-Palmhook has an adapter for VIctory-NVIDIA at commit `63b902f`. The adapter builds and passes its tests, and its real-image test maps the real executable with every one of the 1,191 natives intact. The mod menu runs in game on it: it opens, draws over the game and navigates, and frame rate was unchanged with it loaded. Fewer menu items have been watched in play here than on ScarlettPort, so please report what you see.
+Palmhook has an adapter for VIctory-NVIDIA at commit `63b902f`. The adapter builds and passes its tests, and its real-image test maps the real executable with every one of the 1,430 natives intact. The mod menu runs in game on it: it opens, draws over the game and navigates, and frame rate was unchanged with it loaded. Fewer menu items have been watched in play here than on ScarlettPort, so please report what you see.
 
 You need:
 
@@ -76,7 +76,7 @@ The checks are the same as on ScarlettPort (see [Install on ScarlettPort](scarle
 
 - The console prints `script hook    Tick on PLAYER_PED_ID ...` at start-up.
 - The hook receipt shows the build `b99f876b…9e93`, mode `Tick`, and growing `ticks`.
-- The menu receipt's `init` line shows 1191 verified wrappers and 0 failed.
+- The menu receipt's `init` line shows 1430 verified wrappers and 0 failed.
 - F4 or RB + X opens the menu.
 
 When you report a result, include the receipts, your GPU, driver and Windows version, and what you saw. A working run is worth reporting too: it is how this runtime moves to "verified in game".

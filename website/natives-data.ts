@@ -9,7 +9,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export type Field = { offset: number; size: number; argument?: number; kind?: string; constant?: string };
+export type Field = { offset: number; size: number; argument?: number; kind?: string; constant?: string; reference?: true; scratch?: [slot: number, cells: number] };
 export type SdkNative = {
   namespace: string;
   name: string;
@@ -17,6 +17,7 @@ export type SdkNative = {
   hash: string;
   arguments: string[];
   result: string;
+  outputs: string[];
   mutates: boolean;
   scarlett: null | { rva: string; argCells: number; resultCells: number; fields: Field[] };
 };
@@ -38,11 +39,13 @@ export type Row = {
   un?: 1; // no name in the scripts
   dn?: string; // display name for an unnamed native
   dns?: string; // where `dn` comes from
+  np?: string; // proven start of the real name for an unnamed native, e.g. "GET_PED_"
   nsi?: 1; // namespace inferred from neighbouring wrappers
   s?: {
     op: string;
     args: string[];
     ret: string;
+    out?: string[];
     w: boolean; // writes game state
     lay?: Field[];
     e?: { reads: string[]; writes: string[]; notes: string[]; ok: boolean };
@@ -157,6 +160,7 @@ export function buildExplorer(
       op: native.operation,
       args: native.arguments,
       ret: native.result,
+      ...(native.outputs.length ? { out: native.outputs } : {}),
       w: native.mutates,
       ...(native.scarlett ? { lay: native.scarlett.fields } : {}),
       ...(e
@@ -177,7 +181,14 @@ export function buildExplorer(
       : { h: hash, n: `_${hash}`, ns: "UNNAMED", un: 1 });
   }
   if (namesPath && existsSync(namesPath)) {
-    const file = JSON.parse(readFileSync(namesPath, "utf8")) as { names: Record<string, { name: string; source: string }> };
+    const file = JSON.parse(readFileSync(namesPath, "utf8")) as {
+      names: Record<string, { name: string; source: string }>;
+      prefixes?: Record<string, { prefix: string; source: string }>;
+    };
+    for (const [hash, entry] of Object.entries(file.prefixes ?? {})) {
+      const row = rows.get(hash.toUpperCase().replace(/^0X/, "0x"));
+      if (row?.un && entry.prefix) row.np = entry.prefix;
+    }
     for (const [hash, entry] of Object.entries(file.names ?? {})) {
       const row = rows.get(hash.toUpperCase().replace(/^0X/, "0x"));
       if (row?.un && entry.name && entry.source) {

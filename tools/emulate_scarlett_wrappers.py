@@ -15,7 +15,15 @@ call or tail jump that receives a scratch address in rcx, rdx, r8, r9 or a
 stack argument slot is followed instead of stepped over (up to a bound), so
 the engine code that stores the outputs runs. Every byte written to the
 scratch must fall in a slot range the spec declares, and every declared
-output must be written in some pass.
+output must be written in some pass. An output whose store sits behind engine
+lookups the stubbed calls cannot satisfy may instead be listed in
+`tools/reviewed-pointer-stores.json`; it then passes only when each recorded
+store disassembles to the recorded text at its RVA and lands inside the
+declared cells.
+
+Arguments passed by reference (`Ref(slot)`) get distinctive non-zero bytes in
+their scratch slot and its address in the argument cell. The wrapper, or code
+it hands the address to, must read the slot; it may write it back.
 
 Usage: python -I emulate_scarlett_wrappers.py <exe> <scarlett.rs> <catalog.rs> [receipt.json]
 """
@@ -41,6 +49,8 @@ MAX_FOLLOWED = 8  # functions followed per pass because they receive a scratch a
 STACK_SIZE = 0x10_0000
 SENTINEL = 0x3000_0000
 WIDE = {"Entity", "PersistentCharacter", "Vector", "WorldPosition"}
+REVIEWED_PATH = __import__("os").path.join(__import__("os").path.dirname(__file__), "reviewed-pointer-stores.json")
+REVIEWED = json.load(open(REVIEWED_PATH, encoding="utf-8"))["natives"] if __import__("os").path.exists(REVIEWED_PATH) else {}
 
 exe, scarlett_rs, catalog_rs = sys.argv[1:4]
 receipt_path = sys.argv[4] if len(sys.argv) > 4 else None
@@ -62,7 +72,7 @@ specs = []
 for m in re.finditer(r"spec!\((\w+), (0x[0-9A-F]+), (0x[0-9A-F]+), (\d+) -> (\d+),\s*\[(.*?)\]\)",
                      open(scarlett_rs).read(), re.S):
     name, h, rva, arg_cells, ret_cells, body = m.groups()
-    layout = re.findall(r"(0x[0-9A-F]+): (Arg|Packed|Int\(-?\d+\)|F32\(-?[\d.]+\)|I32\(-?\d+\)|Out\(\d+, \d+\))", body)
+    layout = re.findall(r"(0x[0-9A-F]+): (Arg|Packed|Int\(-?\d+\)|F32\(-?[\d.]+\)|I32\(-?\d+\)|Out\(\d+, \d+\)|Ref\(\d+\))", body)
     specs.append((name, int(h, 16), int(rva, 16), int(arg_cells), int(ret_cells), layout))
 
 
@@ -85,6 +95,8 @@ def fields(name, layout):
             out.append((at, at + size, f"arg {kind}"))
         elif put == "Packed":
             out.append((at, at + 4, f"packed {next(kinds)}"))
+        elif put.startswith("Ref"):
+            out.append((at, at + 8, f"ref {next(kinds)}"))
         elif put.startswith(("Int", "Out")):
             out.append((at, at + 8, put))
         else:
@@ -115,7 +127,8 @@ def live_inputs(address):
     scan.detail = True
     pending = {"rcx", "rdx", "r8", "r9"}
     live, stack, delta = set(), set(), 0
-    code = image[address - base:address - base + 0x400]
+    code = image[address - base:address - base + 0x400] if base <= address < base + len(image) else b""
+    insn, count = None, 0
     for count, insn in enumerate(scan.disasm(code, address)):
         if count >= 96 or not pending and insn.mnemonic in ("ret", "jmp"):
             break
@@ -141,7 +154,7 @@ def live_inputs(address):
             delta -= 8
         elif insn.mnemonic in ("sub", "add") and insn.op_str.startswith("rsp, ") and insn.operands[1].type == 2:
             delta += insn.operands[1].imm if insn.mnemonic == "sub" else -insn.operands[1].imm
-    if insn.mnemonic == "jmp" or insn.mnemonic.startswith("j") or count >= 96:
+    if insn is None or insn.mnemonic == "jmp" or insn.mnemonic.startswith("j") or count >= 96:
         live |= pending  # undecided at a branch: assume the callee may read it
     _live_cache[address] = (live, stack)
     return live, stack
@@ -157,7 +170,20 @@ def outputs(layout):
     return out
 
 
-def emulate(rva, internal_return, outs=()):
+def references(name, layout):
+    """Arguments passed by reference: (argument offset, slot, cells)."""
+    kinds = iter(catalog[name])
+    out = []
+    for offset, put in layout:
+        if put in ("Arg", "Packed"):
+            next(kinds)
+        m = re.fullmatch(r"Ref\((\d+)\)", put)
+        if m:
+            out.append((int(offset, 16), int(m.group(1)), 2 if next(kinds) in WIDE else 1))
+    return out
+
+
+def emulate(rva, internal_return, outs=(), refs=()):
     uc = Uc(UC_ARCH_X86, UC_MODE_64)
     size = (len(image) + 0xFFF) & ~0xFFF
     uc.mem_map(base, size, UC_PROT_ALL)
@@ -166,6 +192,9 @@ def emulate(rva, internal_return, outs=()):
         uc.mem_map(region, length, UC_PROT_ALL)
     uc.mem_write(CTX, ARGS.to_bytes(8, "little") + RESULTS.to_bytes(8, "little") + b"\0" * 16)
     uc.mem_write(ARGS, bytes(range(1, 129)) * 2)  # distinctive, non-zero argument bytes
+    for offset, slot, cells in refs:
+        uc.mem_write(SCRATCH + slot * 8, bytes(range(0x41, 0x41 + cells * 8)))
+    outs = list(outs) + list(refs)  # both hand the wrapper scratch addresses
     for offset, slot, _ in outs:
         uc.mem_write(ARGS + offset, (SCRATCH + slot * 8).to_bytes(8, "little"))
     scratch_end = SCRATCH + scratch_cells * 8
@@ -447,15 +476,36 @@ def emulate(rva, internal_return, outs=()):
     return reads, writes, escapes, error, pointer
 
 
+def reviewed_store_problem(review, slot, cells):
+    """Why a reviewed store does not cover output `slot`, or None when it does."""
+    if review.get("slot") != slot:
+        return "reviewed for another slot"
+    md = Cs(CS_ARCH_X86, CS_MODE_64)
+    covered = set()
+    for store in review["stores"]:
+        rva = int(store["rva"], 16)
+        insn = next(md.disasm(image[rva:rva + 16], base + rva), None)
+        text = f"{insn.mnemonic} {insn.op_str}" if insn else None
+        if text != store["insn"]:
+            return f"reviewed store at {store['rva']} is now {text!r}"
+        if store["offset"] + store["size"] > cells * 8:
+            return f"reviewed store at {store['rva']} passes the declared cells"
+        covered |= set(range(store["offset"], store["offset"] + store["size"]))
+    if not covered:
+        return "reviewed entry lists no store"
+    return None
+
+
 def main():
     report, failures = [], 0
     for name, h, rva, arg_cells, ret_cells, layout in specs:
         reads, writes, escapes, errors = set(), set(), set(), []
         outs = outputs(layout)
+        refs = references(name, layout)
         scratch_writes, scratch_reads, followed, unfollowed, per_pass = set(), set(), [], set(), {}
         unsupported, aligned = set(), set()
         for value in (0, 1):
-            r, w, e, err, pointer = emulate(rva, value, outs)
+            r, w, e, err, pointer = emulate(rva, value, outs, refs)
             reads |= set(r)
             writes |= {x for x in w if not (isinstance(x, tuple) and x[0] == "args")}
             escapes |= set(e)
@@ -478,7 +528,7 @@ def main():
             if not any(b in read_bytes for b in range(lo, hi)):
                 if escapes:
                     continue  # read inside an internal function we stepped over
-                if what.startswith(("arg", "packed")):
+                if what.startswith(("arg", "packed", "ref")):
                     problems.append(f"encoded {what} at +{lo:#x} is never read")
                 else:
                     notes.append(f"constant {what} at +{lo:#x} is ignored by the wrapper")
@@ -492,13 +542,25 @@ def main():
         if ret_cells == 0 and write_bytes:
             problems.append(f"unit native writes results {sorted(writes)}")
         declared = {slot * 8 + i for _, slot, cells in outs for i in range(cells * 8)}
+        referenced = {slot * 8 + i for _, slot, cells in refs for i in range(cells * 8)}
         scratch_bytes = {o + i for o, s in scratch_writes for i in range(s)}
-        stray = sorted(scratch_bytes - declared)
+        scratch_read_bytes = {o + i for o, s in scratch_reads for i in range(s)}
+        for offset, slot, cells in refs:
+            if not any(b in scratch_read_bytes for b in range(slot * 8, (slot + cells) * 8)):
+                problems.append(f"argument by reference at args+{offset:#x} (slot {slot}) is never read")
+        declared_writes = declared | referenced
+        stray = sorted(scratch_bytes - declared_writes)
         if stray:
             problems.append(f"writes scratch bytes {stray[0]:#x}..{stray[-1]:#x} outside the declared outputs")
         for offset, slot, cells in outs:
             if not any(b in scratch_bytes for b in range(slot * 8, (slot + cells) * 8)):
-                problems.append(f"output at args+{offset:#x} (slot {slot}) is never written")
+                review = REVIEWED.get(name)
+                failed = reviewed_store_problem(review, slot, cells) if review else "no reviewed store"
+                if failed:
+                    problems.append(f"output at args+{offset:#x} (slot {slot}) is never written ({failed})")
+                else:
+                    notes.append(f"output slot {slot} written by reviewed store(s) "
+                                 + ", ".join(st["rva"] for st in review["stores"]))
         for offset, ok in sorted(aligned):
             if not ok:
                 problems.append(f"aligned vector access at scratch+{offset:#x} is not 16-byte aligned")
@@ -519,9 +581,10 @@ def main():
             "escaped_args_pointer": sorted(escapes), "problems": problems, "notes": notes,
             "emulator_errors": errors,
         }
-        if outs:
+        if outs or refs:
             entry["pointer_outputs"] = {
                 "declared": [f"args+{o:#x} -> scratch slot {slot} ({cells} cells)" for o, slot, cells in outs],
+                "by_reference": [f"args+{o:#x} -> scratch slot {slot} ({cells} cells)" for o, slot, cells in refs],
                 "followed_functions": followed,
                 "scratch_writes": sorted(f"+{o:#x}/{s}" for o, s in scratch_writes),
                 "scratch_writes_by_pass": per_pass,
@@ -531,7 +594,8 @@ def main():
         report.append(entry)
         print(f"{status:4} {name:32} reads {entry['arg_reads']} writes {entry['result_writes']}"
               + (f" escapes {sorted(escapes)}" if escapes else "")
-              + (f" scratch {entry['pointer_outputs']['scratch_writes']} via {followed}" if outs else "")
+              + (f" scratch w{entry['pointer_outputs']['scratch_writes']} r{entry['pointer_outputs']['scratch_reads']}"
+                 f" via {followed}" if outs or refs else "")
               + (f" PROBLEMS {problems}" if problems else "")
               + (f" notes {notes}" if notes else ""))
 

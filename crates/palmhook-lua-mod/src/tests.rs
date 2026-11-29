@@ -246,6 +246,18 @@ impl NativeBackend for FakeGame {
             _ => sample(native.info().result),
         })
     }
+
+    fn invoke_with_outputs(
+        &mut self,
+        native: Native,
+        arguments: &[Value],
+        outputs: &mut [Value],
+    ) -> Result<Value, NativeError> {
+        for (slot, &kind) in outputs.iter_mut().zip(native.info().outputs) {
+            *slot = sample(kind);
+        }
+        self.invoke(native, arguments)
+    }
 }
 
 /// Bytes shared between a test and the receipt writer.
@@ -754,6 +766,15 @@ fn every_value_kind_goes_in_and_comes_out() {
             -- Ground probe.
             local gz, normal = n.GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(vec3(1, 2, 3))
             assert(gz == 10 and normal == vec3(0, 0, 1))
+            -- Values written through pointers follow the result.
+            local found, trailer = n.GET_VEHICLE_TRAILER_VEHICLE(ped)
+            assert(found == true and trailer == ped)
+            local low, high = n.GET_MODEL_DIMENSIONS("adder")
+            assert(low == vec3(0.5, 0.25, -1.0) and high == low)
+            -- A handle taken by reference is an ordinary argument.
+            n.DELETE_PED(ped)
+            -- String arguments are joaat hashes in this build: text is hashed.
+            n.REQUEST_ANIM_DICT("Amb@Base")
             -- No entity is nil, both ways.
             n.SET_ENTITY_HEADING(nil, 1)
             vi.log("marshal ok")
@@ -773,6 +794,10 @@ fn every_value_kind_goes_in_and_comes_out() {
             y: -2.5,
             z: 3.25
         })]]
+    );
+    assert_eq!(
+        game.calls_to(Native::RequestAnimDict),
+        [[Value::Hash(palmhook::joaat("amb@base"))]]
     );
     assert_eq!(
         game.calls_to(Native::SetEntityCoords),
@@ -977,6 +1002,9 @@ fn unknown_and_unsupported_natives_are_absent_or_raise() {
             assert(vi.get_perschar_outfit(vi.character) == 12)
             assert(vi.signature("SET_ENTITY_COORDS") == "SET_ENTITY_COORDS(entity, vector)")
             assert(vi.signature("GET_ENTITY_COORDS") == "GET_ENTITY_COORDS(entity) -> position")
+            assert(vi.signature("GET_MODEL_DIMENSIONS") == "GET_MODEL_DIMENSIONS(hash) -> vector, vector")
+            assert(vi.signature("GET_VEHICLE_TRAILER_VEHICLE") == "GET_VEHICLE_TRAILER_VEHICLE(entity) -> boolean, entity or nil")
+            assert(vi.signature("DELETE_PED") == "DELETE_PED(entity)")
             assert(vi.signature("NOT_A_NATIVE") == nil)
 
             -- Wrong arguments name the argument and show the usage.

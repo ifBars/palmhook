@@ -28,7 +28,7 @@ Build the test companion in the Palmhook checkout with `cargo build --locked --r
 | ScarlettPort `engine/` | `SCARLETT_TEST_TITLE_EXE` | `SCARLETT_TEST_COMPANION` | `SCARLETT_TEST_IMAGES` | `cargo test --locked -p scarlett-mods --test real_image -- --nocapture` |
 | VIctory-NVIDIA root | `VICTORY_TEST_TITLE_EXE` | `VICTORY_TEST_COMPANION` | `VICTORY_TEST_IMAGES` | `cargo test --locked -p victory-mods --test real_image -- --nocapture` |
 
-Both pinned adapters passed with the packaged Lua DLL. The test maps the title image without binding its imports or starting it. It checks the tick detour and the unchanged timer wrapper, then captures the SDK's ABI v3 host identification and verifies that all 1,191 profiled wrappers passed with zero failures. An in-process probe verifies that no tick was delivered.
+Both pinned adapters passed with the packaged Lua DLL. The test maps the title image without binding its imports or starting it. It checks the tick detour and the unchanged timer wrapper, then captures the SDK's ABI v3 host identification and verifies that all 1,430 profiled wrappers passed with zero failures. An in-process probe verifies that no tick was delivered.
 
 ## Regenerate a patch
 

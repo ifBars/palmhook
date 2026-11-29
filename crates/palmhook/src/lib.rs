@@ -240,6 +240,46 @@ pub trait NativeBackend {
         None
     }
     fn invoke(&mut self, native: Native, arguments: &[Value]) -> Result<Value, NativeError>;
+
+    /// Call a native that also writes values through pointers
+    /// ([`NativeInfo::outputs`]), storing them in `outputs` in order.
+    /// `outputs` has exactly one slot per declared output. The default
+    /// handles natives without outputs and reports the rest unavailable.
+    fn invoke_with_outputs(
+        &mut self,
+        native: Native,
+        arguments: &[Value],
+        outputs: &mut [Value],
+    ) -> Result<Value, NativeError> {
+        if native.info().outputs.is_empty() && outputs.is_empty() {
+            self.invoke(native, arguments)
+        } else {
+            Err(NativeError::Unavailable(native))
+        }
+    }
+}
+
+/// Most values any native writes through pointers.
+pub const MAX_OUTPUTS: usize = 6;
+
+/// A native's result and the values it wrote through pointers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NativeOutputs {
+    pub result: Value,
+    values: [Value; MAX_OUTPUTS],
+    len: usize,
+}
+
+impl NativeOutputs {
+    /// The pointer outputs, in the order [`NativeInfo::outputs`] lists them.
+    pub fn outputs(&self) -> &[Value] {
+        &self.values[..self.len]
+    }
+
+    /// Output `index`, or [`Value::Unit`] past the end.
+    pub fn output(&self, index: usize) -> Value {
+        self.outputs().get(index).copied().unwrap_or(Value::Unit)
+    }
 }
 
 /// Borrowed native access for a single script callback. The host controls the
@@ -271,8 +311,46 @@ impl<'a> NativeContext<'a> {
         self.invoke(native, arguments)
     }
 
-    /// Call a cataloged operation by its SDK identity.
+    /// Call a cataloged operation by its SDK identity. For a native with
+    /// pointer outputs this returns its result only; see
+    /// [`Self::invoke_with_outputs`].
     pub fn invoke(&mut self, native: Native, arguments: &[Value]) -> Result<Value, NativeError> {
+        self.check_arguments(native, arguments)?;
+        let value = self.backend.invoke(native, arguments)?;
+        check_result(native.info().result, value)?;
+        Ok(value)
+    }
+
+    /// Call a native and also read the values it writes through pointers
+    /// ([`NativeInfo::outputs`]), such as the two vectors from
+    /// `GET_MODEL_DIMENSIONS`. Each output is checked like a result.
+    pub fn invoke_with_outputs(
+        &mut self,
+        native: Native,
+        arguments: &[Value],
+    ) -> Result<NativeOutputs, NativeError> {
+        self.check_arguments(native, arguments)?;
+        let info = native.info();
+        let len = info.outputs.len();
+        if len > MAX_OUTPUTS {
+            return Err(NativeError::Unavailable(native));
+        }
+        let mut values = [Value::Unit; MAX_OUTPUTS];
+        let result = self
+            .backend
+            .invoke_with_outputs(native, arguments, &mut values[..len])?;
+        check_result(info.result, result)?;
+        for (&expected, &value) in info.outputs.iter().zip(&values[..len]) {
+            check_result(expected, value)?;
+        }
+        Ok(NativeOutputs {
+            result,
+            values,
+            len,
+        })
+    }
+
+    fn check_arguments(&self, native: Native, arguments: &[Value]) -> Result<(), NativeError> {
         let info = native.info();
         if arguments.len() != info.arguments.len() {
             return Err(NativeError::ArgumentCount {
@@ -296,17 +374,7 @@ impl<'a> NativeContext<'a> {
         if !self.supports(native) {
             return Err(NativeError::Unavailable(native));
         }
-        let value = self.backend.invoke(native, arguments)?;
-        if value.kind() != info.result {
-            return Err(NativeError::ReturnType {
-                expected: info.result,
-                actual: value.kind(),
-            });
-        }
-        if !value.is_valid() {
-            return Err(NativeError::InvalidResult);
-        }
-        Ok(value)
+        Ok(())
     }
 
     pub fn get_entity_model(&mut self, entity: EntityRef) -> Result<ModelHash, NativeError> {
@@ -1022,6 +1090,105 @@ impl<'a> NativeContext<'a> {
             &[Value::Vector(at)],
             as_ground,
         )
+    }
+
+    /// Delete a ped, vehicle, object or other entity. The game takes the
+    /// handle by reference and clears it; `entity` is stale afterwards.
+    pub fn delete_entity(&mut self, entity: EntityRef) -> Result<(), NativeError> {
+        self.entity_command(Native::DeleteEntity, entity)
+    }
+
+    /// Delete a ped. `ped` is stale afterwards.
+    pub fn delete_ped(&mut self, ped: EntityRef) -> Result<(), NativeError> {
+        self.entity_command(Native::DeletePed, ped)
+    }
+
+    /// Delete a vehicle. `vehicle` is stale afterwards.
+    pub fn delete_vehicle(&mut self, vehicle: EntityRef) -> Result<(), NativeError> {
+        self.entity_command(Native::DeleteVehicle, vehicle)
+    }
+
+    /// Delete an object. `object` is stale afterwards.
+    pub fn delete_object(&mut self, object: EntityRef) -> Result<(), NativeError> {
+        self.entity_command(Native::DeleteObject, object)
+    }
+
+    /// Hand an entity back to the game, which may clean it up when it is
+    /// out of sight. The opposite of `SET_ENTITY_AS_MISSION_ENTITY`.
+    pub fn set_entity_as_no_longer_needed(&mut self, entity: EntityRef) -> Result<(), NativeError> {
+        self.entity_command(Native::SetEntityAsNoLongerNeeded, entity)
+    }
+
+    /// Remove a map blip by the id the blip natives return.
+    pub fn remove_blip(&mut self, blip: i32) -> Result<(), NativeError> {
+        self.invoke(Native::RemoveBlip, &[Value::Int(blip)])
+            .map(drop)
+    }
+
+    /// A model's bounding box, minimum and maximum corners, in model space.
+    pub fn get_model_dimensions(
+        &mut self,
+        model: ModelHash,
+    ) -> Result<(Vector3, Vector3), NativeError> {
+        let all = self.invoke_with_outputs(Native::GetModelDimensions, &[Value::Hash(model.0)])?;
+        Ok(pair(all, as_vector))
+    }
+
+    /// The trailer a vehicle is towing, if any.
+    pub fn get_vehicle_trailer_vehicle(
+        &mut self,
+        vehicle: EntityRef,
+    ) -> Result<Option<EntityRef>, NativeError> {
+        let all =
+            self.invoke_with_outputs(Native::GetVehicleTrailerVehicle, &[Value::Entity(vehicle)])?;
+        let trailer = as_entity(all.output(0)).expect("validated native output");
+        Ok((as_bool(all.result) == Some(true) && !trailer.is_none()).then_some(trailer))
+    }
+
+    /// The weapon in a ped's hands, or `None` when the ped holds none.
+    pub fn get_current_ped_weapon(&mut self, ped: EntityRef) -> Result<Option<u32>, NativeError> {
+        let all = self.invoke_with_outputs(Native::GetCurrentPedWeapon, &[Value::Entity(ped)])?;
+        let weapon = as_hash(all.output(0)).expect("validated native output");
+        Ok((as_bool(all.result) == Some(true)).then_some(weapon))
+    }
+
+    /// The most ammo a ped can carry for a weapon, or `None` for an unknown
+    /// weapon.
+    pub fn get_max_ammo(
+        &mut self,
+        ped: EntityRef,
+        weapon: u32,
+    ) -> Result<Option<i32>, NativeError> {
+        let all = self.invoke_with_outputs(
+            Native::GetMaxAmmo,
+            &[Value::Entity(ped), Value::Hash(weapon)],
+        )?;
+        let ammo = as_int(all.output(0)).expect("validated native output");
+        Ok((as_bool(all.result) == Some(true)).then_some(ammo))
+    }
+
+    /// The entity a player is free-aiming at, if any. In this build only
+    /// player 0, the local player, has an answer.
+    pub fn get_entity_player_is_free_aiming_at(
+        &mut self,
+        player: i32,
+    ) -> Result<Option<EntityRef>, NativeError> {
+        let all =
+            self.invoke_with_outputs(Native::GetEntityPlayerIsFreeAimingAt, &[Value::Int(player)])?;
+        let target = as_entity(all.output(0)).expect("validated native output");
+        Ok((as_bool(all.result) == Some(true) && !target.is_none()).then_some(target))
+    }
+
+    /// The weather now: the weather it is changing from, the weather it is
+    /// changing to, and how far the change is (0 to 1).
+    pub fn get_curr_weather_state(&mut self) -> Result<(u32, u32, f32), NativeError> {
+        let all = self.invoke_with_outputs(Native::GetCurrWeatherState, &[])?;
+        let hash = |value| as_hash(value).expect("validated native output");
+        Ok((
+            hash(all.output(0)),
+            hash(all.output(1)),
+            as_float(all.output(2)).expect("validated native output"),
+        ))
     }
 
     /// Stream the world around `centre`. Poll [`Self::is_load_scene_loaded`]
@@ -1919,6 +2086,25 @@ fn as_entity(value: Value) -> Option<EntityRef> {
         Value::Entity(v) => Some(v),
         _ => None,
     }
+}
+
+/// The first two outputs of a validated call, read with `pick`.
+fn pair<T>(all: NativeOutputs, pick: impl Fn(Value) -> Option<T>) -> (T, T) {
+    let get = |index| pick(all.output(index)).expect("validated native output");
+    (get(0), get(1))
+}
+
+fn check_result(expected: ValueKind, value: Value) -> Result<(), NativeError> {
+    if value.kind() != expected {
+        return Err(NativeError::ReturnType {
+            expected,
+            actual: value.kind(),
+        });
+    }
+    if !value.is_valid() {
+        return Err(NativeError::InvalidResult);
+    }
+    Ok(())
 }
 
 fn as_int(value: Value) -> Option<i32> {

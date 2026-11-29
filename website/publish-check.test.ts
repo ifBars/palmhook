@@ -71,7 +71,7 @@ describe.skipIf(!built)("published site", () => {
 
   test("the native explorer ships all public identifiers and keeps local evidence private", () => {
     const identifiers: NativeIdentifiers = JSON.parse(readFileSync(join(import.meta.dir, "native-identifiers.json"), "utf8"));
-    const { names } = JSON.parse(readFileSync(join(import.meta.dir, "native-names.json"), "utf8"));
+    const { names, prefixes = {} } = JSON.parse(readFileSync(join(import.meta.dir, "native-names.json"), "utf8"));
     const data: Explorer = JSON.parse(readFileSync(join(dist, "natives.json"), "utf8"));
     const byHash = new Map(data.rows.map((row) => [row.h, row]));
     expect(data.sources).toMatchObject({ index: 0, emulated: 0 });
@@ -90,7 +90,11 @@ describe.skipIf(!built)("published site", () => {
         const alias = names[hash];
         expect(row).toEqual(identity
           ? { h: hash, ns: identity[0], n: identity[1] }
-          : { h: hash, ns: "UNNAMED", n: `_${hash}`, un: 1, ...(alias ? { dn: alias.name, dns: alias.source } : {}) });
+          : {
+              h: hash, ns: "UNNAMED", n: `_${hash}`, un: 1,
+              ...(alias ? { dn: alias.name, dns: alias.source } : {}),
+              ...(prefixes[hash] ? { np: prefixes[hash].prefix } : {}),
+            });
       }
     }
     for (const row of data.rows) {

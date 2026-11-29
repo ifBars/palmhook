@@ -175,27 +175,25 @@ The SDK has no drawing natives yet, so a menu draws its own overlay for now.
 
 ## Every other named native
 
-Beyond the natives above, the SDK carries 913 more of the named natives the scripts call, so 1,191 in all. Their argument types come from the RDR2 native database, matched by name because this build's hashes differ, and fitted to the cells the scripts pass here. A native is included only when exactly one layout fits, it takes no pointer or string, and it passes the same three checks as the rest: wrapper and hash in the executable, emulated reads and writes, and the real mapped image. Natives whose names read state (`GET_`, `IS_`, `HAS_`, `DOES_` and similar) are read-only; the others need mutation enabled.
+The SDK includes 1,151 generated layouts, for 1,430 profiled natives in all. The generator uses RDR2 and GTA V signatures and checks them against the cells this build uses. See [Natives](natives.md) for the checks and supported pointer types.
 
-They have no typed helpers yet. Call them with `invoke`:
+Call generated natives with `invoke`, or use `invoke_with_outputs` to read values written through pointers.
 
 ```rust
 let ped = natives.player_ped_id()?;
 let alive = natives.invoke(Native::IsPedInCombat, &[Value::Entity(ped), Value::Entity(EntityRef::NONE)])?;
 ```
 
-The generator is `tools/gen_named_natives.py`. Natives it left out after a failed check are listed in `tools/generated-excluded.json`. What each argument means comes from RDR2's descriptions, so check a native's effect before relying on it.
+The SDK now includes entity deletion and blip removal bindings. The new bindings passed wrapper checks. Their effects in play are still unverified.
 
 ## Not available yet
 
-These features have no named native in this build, or only natives that take script-memory pointers, which the SDK does not marshal.
+These features still need a verified binding or a better understanding of the arguments.
 
 | Feature | Why |
 | --- | --- |
 | Spawn a vehicle, ped or object | The creation natives are only called by hash, and their layouts cannot be identified from the scripts alone. A passive in-game trace will name them. |
-| Delete an entity | `DELETE_PED`, `DELETE_VEHICLE` and `DELETE_ENTITY` take a pointer to the handle. |
-| Map blips | `BLIP_ADD_FOR_COORDS` takes plain arguments, but `REMOVE_BLIP` takes a pointer to the handle, so a mod could add blips it cannot remove. |
-| Read the current weapon or its max ammo | `GET_CURRENT_PED_WEAPON` and `GET_MAX_AMMO` write through a script-memory pointer. `GET_BEST_PED_WEAPON` is the nearest. |
+| Read the current weapon or its max ammo | `GET_CURRENT_PED_WEAPON` and `GET_MAX_AMMO` still need verified pointer layouts. `GET_BEST_PED_WEAPON` is available. |
 | Story cash | Stored in a stat. The `STAT_ID_*` natives take script-memory pointers. |
 | Armour, super jump and swim speed | No named natives in this build. Run speed is covered by `SET_PED_MOVE_RATE_OVERRIDE`. |
 | Vehicle colours, plates, upgrades, power and torque | No named natives in this build. `MODIFY_VEHICLE_TOP_SPEED` is the nearest. |

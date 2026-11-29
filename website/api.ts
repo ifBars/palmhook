@@ -305,8 +305,13 @@ const valueOf: Record<string, string> = {
 };
 
 /** Rust, Lua and raw examples for an SDK native. */
-export function examples(op: string, hash: string, args: string[], result: string) {
+export function examples(op: string, hash: string, args: string[], result: string, outputs?: string[]) {
   const out: Record<string, string> = {};
+  if (outputs?.length) {
+    const arguments_ = args.map((a) => valueOf[a] ?? "_").join(", ");
+    out.rust = `let call = natives.invoke_with_outputs(Native::${op}, &[${arguments_}])?;\nlet outputs = call.outputs();`;
+    return out;
+  }
   const typed = rustMethods[op];
   const generic = rustGeneric[`${args.join(",")}->${result}`];
   const bind = result === "Unit" ? "" : "let value = ";

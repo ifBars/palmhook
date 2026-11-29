@@ -190,6 +190,7 @@ pub(crate) fn signature(native: Native) -> String {
         })
         .collect();
     let result = match info.result {
+        ValueKind::Unit if !info.outputs.is_empty() => " ->",
         ValueKind::Unit => "",
         ValueKind::Entity => " -> entity or nil",
         ValueKind::Model => " -> model",
@@ -204,7 +205,31 @@ pub(crate) fn signature(native: Native) -> String {
         ValueKind::Hash => " -> hash",
         ValueKind::Ground => " -> z, normal or nil",
     };
-    format!("{}({}){result}", info.name, arguments.join(", "))
+    // Values written through pointers come after the result.
+    let outputs: Vec<&str> = info
+        .outputs
+        .iter()
+        .map(|kind| match kind {
+            ValueKind::Entity => "entity or nil",
+            ValueKind::WorldPosition => "position",
+            ValueKind::Vector => "vector",
+            ValueKind::Boolean => "boolean",
+            ValueKind::Float => "number",
+            ValueKind::Hash | ValueKind::Model => "hash",
+            _ => "integer",
+        })
+        .collect();
+    let separator = if info.result == ValueKind::Unit {
+        " "
+    } else {
+        ", "
+    };
+    let outputs = if outputs.is_empty() {
+        String::new()
+    } else {
+        format!("{separator}{}", outputs.join(", "))
+    };
+    format!("{}({}){result}{outputs}", info.name, arguments.join(", "))
 }
 
 fn type_name(value: &Value) -> &'static str {
@@ -400,8 +425,22 @@ pub(crate) fn call_native(
     }
     let arguments = arguments(native, &values.into_vec())?;
     shared.native_calls.set(shared.native_calls.get() + 1);
-    match game.invoke(native, &arguments) {
-        Ok(value) => results(lua, value),
+    let outcome = if info.outputs.is_empty() {
+        game.invoke(native, &arguments).map(|value| (value, None))
+    } else {
+        game.invoke_with_outputs(native, &arguments)
+            .map(|all| (all.result, Some(all)))
+    };
+    match outcome {
+        Ok((value, None)) => results(lua, value),
+        // The result first, then each value written through a pointer.
+        Ok((value, Some(all))) => {
+            let mut out = results(lua, value)?.into_vec();
+            for &output in all.outputs() {
+                out.extend(results(lua, output)?.into_vec());
+            }
+            Ok(MultiValue::from_vec(out))
+        }
         Err(error) => {
             shared.native_errors.set(shared.native_errors.get() + 1);
             Err(Error::runtime(format!("{}: {error}", info.name)))

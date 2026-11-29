@@ -1,0 +1,25 @@
+{
+ "$comment": "Pointer outputs the emulator cannot see written because the store sits behind engine lookups that stubbed calls cannot satisfy. Each was read in the disassembly of the pinned executable (SHA-256 e95020b2...8993): the store listed is the only write through the output pointer, and the pointer reaches no other code that writes through it. emulate_scarlett_wrappers.py accepts an unwritten output only when every listed store disassembles to exactly this text at this RVA and lands inside the declared cells. Reviewed 2026-11-29.",
+ "natives": {
+  "GetCurrentPedWeapon": {
+   "slot": 0,
+   "path": "wrapper 0x04A82950 passes args+0x10 in rdx to 0x213CCD0, which keeps it in rsi; rsi is passed to no call. Paths without a weapon skip the store, so the zeroed scratch reads 0.",
+   "stores": [{"rva": "0x0213CDC5", "insn": "mov dword ptr [rsi], r15d", "offset": 0, "size": 4}]
+  },
+  "GetMaxAmmo": {
+   "slot": 0,
+   "path": "wrapper 0x04A842E0 passes args+0x10 in rdx to 0x149E3F0, which keeps it in rdi; rdi is passed to no call. 0x81790, called while rdx still holds it, overwrites rdx from a global before use.",
+   "stores": [{"rva": "0x0149E42D", "insn": "mov dword ptr [rdi], eax", "offset": 0, "size": 4}]
+  },
+  "GetEntityPlayerIsFreeAimingAt": {
+   "slot": 0,
+   "path": "wrapper 0x044FF1E0 passes args+0x8 in rdx to 0x45188C0, which keeps it in rsi and hands it only to 0x2A6520 (rdx), the engine's entity-to-script-handle writer; 0x4B0330 and 0x4DA6540 never read rdx. 0x2A6520 keeps it in rsi and writes the 16-byte handle.",
+   "stores": [
+    {"rva": "0x002A65A3", "insn": "mov dword ptr [rsi], eax", "offset": 0, "size": 4},
+    {"rva": "0x002A65A9", "insn": "mov dword ptr [rsi + 4], edx", "offset": 4, "size": 4},
+    {"rva": "0x002A65AC", "insn": "mov dword ptr [rsi + 8], ecx", "offset": 8, "size": 4},
+    {"rva": "0x002A65B3", "insn": "mov dword ptr [rsi + 0xc], ecx", "offset": 12, "size": 4}
+   ]
+  }
+ }
+}

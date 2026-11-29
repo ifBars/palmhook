@@ -154,7 +154,7 @@ $env:PALMHOOK_TRACE_NATIVES = "$env:TEMP\hello-trace.jsonl"         # optional
 
 Then load your save. You should see:
 
-- in the runtime's console, the hook line (`script hook    Tick on PLAYER_PED_ID ...`) and the mod's log lines, prefixed with its name: `hello-mod: hosted by ScarlettPort ...`, then `hello-mod: 1191 wrappers verified, 0 failed; changes allowed` and `hello-mod: started: ...`;
+- in the runtime's console, the hook line (`script hook    Tick on PLAYER_PED_ID ...`) and the mod's log lines, prefixed with its name: `hello-mod: hosted by ScarlettPort ...`, then `hello-mod: 1430 wrappers verified, 0 failed; changes allowed` and `hello-mod: started: ...`;
 - the panel at the top left with your position and health;
 - after F6, `Healed to <max>` in the panel and in the log.
 

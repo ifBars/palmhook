@@ -6,7 +6,8 @@
 use std::collections::HashMap;
 
 use palmhook::{
-    EntityRef, GroundHit, Native, NativeContext, NativeError, Vector3, joaat,
+    EntityRef, GroundHit, ModelHash, Native, NativeContext, NativeError, Value, ValueKind, Vector3,
+    joaat,
     scarlett::{
         ARG_CELLS, FieldSource, MutationPolicy, RESULT_CELLS, SCRATCH_CELLS, ScarlettBackend,
         WrapperInvoker, XBOX_1_0_2_1, spec,
@@ -38,6 +39,10 @@ struct FakeTitle {
     positions: HashMap<[u64; 2], [f32; 3]>,
     tasks: Vec<Task>,
     ground: Ground,
+    /// Handles DELETE_PED read through its pointer.
+    deleted: Vec<[u64; 2]>,
+    /// Ids REMOVE_BLIP read through its pointer.
+    removed_blips: Vec<i32>,
 }
 
 fn f32_at(bytes: &[u8], at: usize) -> f32 {
@@ -146,6 +151,75 @@ impl WrapperInvoker for FakeTitle {
                     }
                 }
                 results[0] = hit;
+            }
+            // DELETE_PED(&ped): reads the 16-byte handle, then clears it.
+            0x04BC9280 => {
+                let ped = std::ptr::with_exposed_provenance_mut::<[u64; 2]>(args[0] as usize);
+                // SAFETY: the backend put the address of its live scratch
+                // copy of the handle here for the length of this call.
+                unsafe {
+                    self.deleted.push(ped.read());
+                    ped.write([0, 0]);
+                }
+            }
+            // REMOVE_BLIP(&blip): reads the 4-byte id, then clears it.
+            0x044C2080 => {
+                let blip = std::ptr::with_exposed_provenance_mut::<i32>(args[0] as usize);
+                // SAFETY: as above, a live scratch cell.
+                unsafe {
+                    self.removed_blips.push(blip.read());
+                    blip.write(0);
+                }
+            }
+            // GET_MODEL_DIMENSIONS(model, &min, &max)
+            0x03E867B0 => {
+                assert_eq!(args[0] as u32, joaat("adder"));
+                let min = std::ptr::with_exposed_provenance_mut::<[u32; 4]>(args[1] as usize);
+                let max = std::ptr::with_exposed_provenance_mut::<[u32; 4]>(args[2] as usize);
+                // SAFETY: two-cell scratch outputs, 16-byte aligned.
+                unsafe {
+                    min.write([-1.0_f32, -2.5, -0.5, 0.0].map(f32::to_bits));
+                    max.write([1.0_f32, 2.5, 1.25, 0.0].map(f32::to_bits));
+                }
+            }
+            // GET_VEHICLE_TRAILER_VEHICLE(vehicle, &trailer): Lucia's handle
+            // stands in for a trailer.
+            0x04A87240 => {
+                let trailer = std::ptr::with_exposed_provenance_mut::<[u64; 2]>(args[2] as usize);
+                // SAFETY: a two-cell scratch output.
+                unsafe { trailer.write(LUCIA_PED) };
+                results[0] = 1;
+            }
+            // GET_CURR_WEATHER_STATE(&from, &to, &progress)
+            0x03E889D0 => {
+                let cell =
+                    |i: usize| std::ptr::with_exposed_provenance_mut::<u32>(args[i] as usize);
+                // SAFETY: one-cell scratch outputs.
+                unsafe {
+                    cell(0).write(joaat("sunny"));
+                    cell(1).write(joaat("rain"));
+                    cell(2).write(0.25_f32.to_bits());
+                }
+            }
+            // GET_CURRENT_PED_WEAPON(ped, &weapon, 0, 0): a 4-byte store, then
+            // the found flag.
+            0x04A82950 => {
+                assert_eq!((args[3], args[4]), (0, 0));
+                let weapon = std::ptr::with_exposed_provenance_mut::<u32>(args[2] as usize);
+                // SAFETY: a one-cell scratch output.
+                unsafe { weapon.write(joaat("WEAPON_PISTOL")) };
+                results[0] = 1;
+            }
+            // GET_MAX_AMMO(ped, &ammo, weapon): nothing found, nothing stored.
+            0x04A842E0 => results[0] = 0,
+            // GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(player, &entity): the player
+            // index is one byte; the handle is written as four dwords.
+            0x044FF1E0 => {
+                assert_eq!(args[0] as u8, 0);
+                let target = std::ptr::with_exposed_provenance_mut::<[u64; 2]>(args[1] as usize);
+                // SAFETY: a two-cell scratch output.
+                unsafe { target.write(LUCIA_PED) };
+                results[0] = 1;
             }
             other => panic!("unexpected wrapper {other:#x}"),
         }
@@ -486,4 +560,98 @@ fn pointer_outputs_are_described_and_bounded() {
             assert!(slot + cells <= SCRATCH_CELLS, "{:?}", spec.native);
         }
     }
+}
+
+#[test]
+fn by_reference_arguments_point_at_a_scratch_copy() {
+    let mut backend = backend(MutationPolicy::Allow);
+    let mut natives = NativeContext::new(&mut backend);
+    let jason = natives.player_ped_id().unwrap();
+    natives.delete_ped(jason).unwrap();
+    natives.remove_blip(-42).unwrap();
+    let title = backend.invoker();
+    assert_eq!(title.deleted, [JASON_PED]);
+    assert_eq!(title.removed_blips, [-42]);
+    // The cell holds an aligned scratch address, never the handle itself.
+    let args = title.calls.iter().find(|c| c.0 == 0x04BC9280).unwrap().1;
+    assert_ne!(args[0], JASON_PED[0]);
+    assert_eq!(args[0] % 16, 0);
+    assert!(args[1..].iter().all(|&cell| cell == 0));
+
+    let delete = spec(Native::DeletePed).unwrap();
+    assert_eq!(delete.references().collect::<Vec<_>>(), [(0, 2)]);
+    assert_eq!(
+        delete.fields()[0].source,
+        FieldSource::Reference {
+            index: 0,
+            kind: ValueKind::Entity,
+            slot: 0,
+            cells: 2
+        }
+    );
+    // Deleting changes the game, so it needs mutation like any setter.
+    let mut backend = self::backend(MutationPolicy::Deny);
+    let mut natives = NativeContext::new(&mut backend);
+    let jason = natives.player_ped_id().unwrap();
+    assert_eq!(
+        natives.delete_ped(jason),
+        Err(NativeError::Unavailable(Native::DeletePed))
+    );
+}
+
+#[test]
+fn pointer_outputs_follow_the_catalog() {
+    let mut backend = backend(MutationPolicy::Deny);
+    let mut natives = NativeContext::new(&mut backend);
+    let (min, max) = natives
+        .get_model_dimensions(ModelHash(joaat("adder")))
+        .unwrap();
+    assert_eq!(min, Vector3::new(-1.0, -2.5, -0.5));
+    assert_eq!(max, Vector3::new(1.0, 2.5, 1.25));
+    // A plain invoke still makes the call and returns the result alone.
+    assert_eq!(
+        natives
+            .invoke(Native::GetModelDimensions, &[Value::Hash(joaat("adder"))])
+            .unwrap(),
+        Value::Unit
+    );
+
+    // Handles written through a pointer become tokens like returned ones.
+    let jason = natives.player_ped_id().unwrap();
+    let trailer = natives.get_vehicle_trailer_vehicle(jason).unwrap().unwrap();
+    assert_ne!(trailer, jason);
+    assert!(natives.does_entity_exist(trailer).unwrap());
+
+    assert_eq!(
+        natives.get_curr_weather_state().unwrap(),
+        (joaat("sunny"), joaat("rain"), 0.25)
+    );
+    let all = natives
+        .invoke_with_outputs(Native::GetCurrWeatherState, &[])
+        .unwrap();
+    assert_eq!(all.result, Value::Unit);
+    assert_eq!(all.outputs().len(), 3);
+    assert_eq!(all.output(3), Value::Unit);
+}
+
+#[test]
+fn hand_reviewed_pointer_outputs_decode() {
+    let mut backend = backend(MutationPolicy::Deny);
+    let mut natives = NativeContext::new(&mut backend);
+    let jason = natives.player_ped_id().unwrap();
+    assert_eq!(
+        natives.get_current_ped_weapon(jason).unwrap(),
+        Some(joaat("WEAPON_PISTOL"))
+    );
+    // No answer: the flag is false and the zeroed scratch is ignored.
+    assert_eq!(
+        natives.get_max_ammo(jason, joaat("WEAPON_PISTOL")).unwrap(),
+        None
+    );
+    let target = natives
+        .get_entity_player_is_free_aiming_at(0)
+        .unwrap()
+        .unwrap();
+    assert!(natives.does_entity_exist(target).unwrap());
+    assert_ne!(target, jason);
 }

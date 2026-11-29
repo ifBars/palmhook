@@ -25,7 +25,7 @@ No code from either project is included.
 
 ## Native types
 
-`tools/gen_named_natives.py` types natives from **alloc8or's rdr3-nativedb-data**, https://github.com/alloc8or/rdr3-nativedb-data, matched by name. That repository publishes no licence file, and describes itself as "strictly for educational purposes". Palmhook does not include its `natives.json`; the generator takes it as an input path that you download yourself. The 913 generated entries in `crates/palmhook/src/catalog.rs` carry native names and parameter kinds derived from it, fitted to this build's cells and checked against the executable.
+`tools/gen_named_natives.py` matches native signatures by name using alloc8or's RDR2 database and Cfx.re's GTA V native data. Palmhook takes the databases as local inputs. The generated catalog contains native names and parameter kinds fitted to this build's cells and checked against the executable. [alloc8or RDR2 native data](https://github.com/alloc8or/rdr3-nativedb-data), [Cfx.re GTA V native reference](https://github.com/citizenfx/natives)
 
 ## Fonts
 
