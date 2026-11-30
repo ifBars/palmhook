@@ -205,12 +205,12 @@
   },
   "GET_CLOSEST_FIRE_POS": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "args": "vec3",
    "result": "other"
   },
   "GET_CLOSEST_POINT_ON_LINE": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), false",
+   "args": "vec3, vec3, vec3, false",
    "result": "vec3"
   },
   "GET_CLOSEST_VEHICLE": {
@@ -323,7 +323,7 @@
   },
   "GET_ENTITY_HEIGHT": {
    "ok": true,
-   "args": "player, vec3(-2349.607, -5528.467, 6.994), false, false",
+   "args": "player, vec3, false, false",
    "result": "number"
   },
   "GET_ENTITY_LOD_DIST": {
@@ -453,7 +453,7 @@
   },
   "GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "args": "vec3",
    "result": "other"
   },
   "GET_HASH_OF_THIS_SCRIPT_NAME": {
@@ -468,7 +468,7 @@
   },
   "GET_HUD_SCREEN_POSITION_FROM_WORLD_POSITION": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "args": "vec3",
    "result": "other"
   },
   "GET_ID_OF_THIS_THREAD": {
@@ -483,12 +483,12 @@
   },
   "GET_INTERIOR_AT_COORDS": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "args": "vec3",
    "result": "integer"
   },
   "GET_INTERIOR_FROM_COLLISION": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "args": "vec3",
    "result": "integer"
   },
   "GET_INTERIOR_FROM_ENTITY": {
@@ -618,7 +618,7 @@
   },
   "GET_NUMBER_OF_FIRES_IN_RANGE": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), 20.0",
+   "args": "vec3, 20.0",
    "result": "integer"
   },
   "GET_NUM_MODELS_IN_POPULATION_SET": {
@@ -633,17 +633,17 @@
   },
   "GET_OFFSET_FROM_COORD_AND_HEADING_IN_WORLD_COORDS": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), 1.0, vec3(-2349.607, -5528.467, 6.994)",
+   "args": "vec3, 1.0, vec3",
    "result": "vec3"
   },
   "GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS": {
    "ok": true,
-   "args": "player, vec3(-2349.607, -5528.467, 6.994)",
+   "args": "player, vec3",
    "result": "vec3"
   },
   "GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS": {
    "ok": true,
-   "args": "player, vec3(-2349.607, -5528.467, 6.994)",
+   "args": "player, vec3",
    "result": "vec3"
   },
   "GET_PEDS_JACKER": {
@@ -683,7 +683,7 @@
   },
   "GET_PED_BONE_COORDS": {
    "ok": true,
-   "args": "player, 0, vec3(-2349.607, -5528.467, 6.994)",
+   "args": "player, 0, vec3",
    "result": "vec3"
   },
   "GET_PED_BONE_INDEX": {
@@ -1053,7 +1053,7 @@
   },
   "HAS_BULLET_IMPACTED_IN_AREA": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), 20.0, false, false",
+   "args": "vec3, 20.0, false, false",
    "result": "boolean"
   },
   "HAS_CLIP_SET_LOADED": {
@@ -1068,7 +1068,7 @@
   },
   "HAS_COLLISION_LOADED_AROUND_POSITION": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "args": "vec3",
    "result": "boolean"
   },
   "HAS_ENTITY_BEEN_DAMAGED_BY_ANY_OBJECT": {
@@ -1156,7 +1156,7 @@
   },
   "IS_ANY_HOSTILE_PED_NEAR_POINT": {
    "ok": true,
-   "args": "player, vec3(-2349.607, -5528.467, 6.994), 20.0",
+   "args": "player, vec3, 20.0",
    "result": "boolean"
   },
   "IS_ANY_SPEECH_PLAYING": {
@@ -1166,7 +1166,7 @@
   },
   "IS_BULLET_IN_AREA": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), 20.0, false",
+   "args": "vec3, 20.0, false",
    "result": "boolean"
   },
   "IS_CAM_ACTIVE": {
@@ -1196,7 +1196,7 @@
   },
   "IS_COLLISION_MARKED_OUTSIDE": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "args": "vec3",
    "result": "boolean"
   },
   "IS_CONTROL_JUST_PRESSED": {
@@ -1256,12 +1256,12 @@
   },
   "IS_ENTITY_AT_COORD": {
    "ok": true,
-   "args": "player, vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), false, false, 0",
+   "args": "player, vec3, vec3, false, false, 0",
    "result": "boolean"
   },
   "IS_ENTITY_AT_ENTITY": {
    "ok": true,
-   "args": "player, ped, vec3(-2349.607, -5528.467, 6.994), false, false, 0",
+   "args": "player, ped, vec3, false, false, 0",
    "result": "boolean"
   },
   "IS_ENTITY_A_MISSION_ENTITY": {
@@ -1291,7 +1291,7 @@
   },
   "IS_ENTITY_IN_AREA": {
    "ok": true,
-   "args": "player, vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), false, false, 0",
+   "args": "player, vec3, vec3, false, false, 0",
    "result": "boolean"
   },
   "IS_ENTITY_IN_WATER": {
@@ -1366,17 +1366,17 @@
   },
   "IS_EXPLOSION_ACTIVE_IN_AREA": {
    "ok": true,
-   "args": "0, vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994)",
+   "args": "0, vec3, vec3",
    "result": "boolean"
   },
   "IS_EXPLOSION_IN_AREA": {
    "ok": true,
-   "args": "0, vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994)",
+   "args": "0, vec3, vec3",
    "result": "boolean"
   },
   "IS_EXPLOSION_IN_SPHERE": {
    "ok": true,
-   "args": "0, vec3(-2349.607, -5528.467, 6.994), 1.0",
+   "args": "0, vec3, 1.0",
    "result": "boolean"
   },
   "IS_FIRST_PERSON_AIM_CAM_ACTIVE": {
@@ -1496,7 +1496,7 @@
   },
   "IS_NAVMESH_LOADED_IN_AREA": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994)",
+   "args": "vec3, vec3",
    "result": "boolean"
   },
   "IS_PED_ACTIVE_IN_SCENARIO": {
@@ -1866,12 +1866,12 @@
   },
   "IS_POINT_IN_ANGLED_AREA": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), 20.0, false, false",
+   "args": "vec3, vec3, vec3, 20.0, false, false",
    "result": "boolean"
   },
   "IS_POINT_IN_VOLUME": {
    "ok": true,
-   "args": "0, vec3(-2349.607, -5528.467, 6.994)",
+   "args": "0, vec3",
    "result": "boolean"
   },
   "IS_POSITION_OCCUPIED": {
@@ -1879,17 +1879,17 @@
   },
   "IS_PROJECTILE_IN_AREA": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), false",
+   "args": "vec3, vec3, false",
    "result": "boolean"
   },
   "IS_PROJECTILE_TYPE_IN_AREA": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), 0, false",
+   "args": "vec3, vec3, 0, false",
    "result": "boolean"
   },
   "IS_PROJECTILE_TYPE_WITHIN_DISTANCE": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), 0, 20.0, false",
+   "args": "vec3, 0, 20.0, false",
    "result": "boolean"
   },
   "IS_RADIO_RETUNING": {
@@ -1934,7 +1934,7 @@
   },
   "IS_SPHERE_VISIBLE": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), 1.0",
+   "args": "vec3, 1.0",
    "result": "boolean"
   },
   "IS_THIS_MODEL_A_BOAT": {
@@ -2064,7 +2064,7 @@
   },
   "LOAD_SCENE_START_SPHERE": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), 1.0, 0",
+   "args": "vec3, 1.0, 0",
    "result": "boolean"
   },
   "LOAD_SCENE_STOP": {
@@ -2114,7 +2114,7 @@
   },
   "REQUEST_COLLISION_AT_COORD": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "args": "vec3",
    "result": "none"
   },
   "REQUEST_MODEL": {
@@ -2249,7 +2249,7 @@
   },
   "_GET_ENTITIES_NEAR_POINT": {
    "ok": true,
-   "args": "vec3(-2349.607, -5528.467, 6.994), 20.0, 0, 0",
+   "args": "vec3, 20.0, 0, 0",
    "result": "integer"
   },
   "_GET_ENTITY_ANIM_CURRENT_TIME": {
@@ -2729,12 +2729,12 @@
   },
   "_IS_PED_IN_POINT": {
    "ok": true,
-   "args": "player, vec3(-2349.607, -5528.467, 6.994), 1.0, false",
+   "args": "player, vec3, 1.0, false",
    "result": "boolean"
   },
   "_IS_PED_LOOKING_AT_COORD": {
    "ok": true,
-   "args": "player, vec3(-2349.607, -5528.467, 6.994), 1.0",
+   "args": "player, vec3, 1.0",
    "result": "boolean"
   },
   "_IS_PED_ON_TRANSPORT_ENTITY": {
