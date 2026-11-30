@@ -28,6 +28,7 @@ use crate::{
     api,
     engine::{Config, Engine, HostPort, LAYER},
     overlay::{self, Item, TextItem, UiFonts},
+    pad::{self, Device, Reading},
 };
 
 // --- Stand-ins ---------------------------------------------------------
@@ -98,6 +99,8 @@ struct FakeHost {
     shows: RefCell<Vec<(u32, Picture, i32, i32)>>,
     hides: Cell<u32>,
     captures: RefCell<Vec<Vec<u8>>>,
+    /// The pad buttons of each capture call.
+    pad_captures: RefCell<Vec<u16>>,
     capabilities: u64,
     mutation: bool,
     /// The display size it reports; 1920 x 1080 when not set.
@@ -163,8 +166,9 @@ impl HostPort for FakeHost {
         assert_eq!(layer, LAYER);
         self.hides.set(self.hides.get() + 1);
     }
-    fn capture_input(&self, keys: &[u8]) {
+    fn capture_input(&self, keys: &[u8], pad_buttons: u16) {
         self.captures.borrow_mut().push(keys.to_vec());
+        self.pad_captures.borrow_mut().push(pad_buttons);
     }
 }
 
@@ -284,6 +288,8 @@ struct Rig {
     game: FakeGame,
     receipt: Shared,
     keys: Rc<RefCell<HashSet<u8>>>,
+    /// What the stand-in pads report.
+    pad: Rc<Cell<Reading>>,
     sequence: u64,
     timer: u32,
 }
@@ -299,6 +305,7 @@ impl Rig {
         let dir = TempDir::new(label);
         let receipt = Shared::default();
         let keys = Rc::new(RefCell::new(HashSet::new()));
+        let pad = Rc::new(Cell::new(Reading::default()));
         let mut config = Config::new(dir.path().to_owned());
         config.rescan = Duration::from_secs(3600);
         config.stats = Duration::from_secs(3600);
@@ -307,6 +314,8 @@ impl Rig {
         config.load_budget.time = None;
         let held = Rc::clone(&keys);
         config.keys = Rc::new(move |key| held.borrow().contains(&key));
+        let reading = Rc::clone(&pad);
+        config.pad = Box::new(move || reading.get());
         config.receipt = Some(Box::new(receipt.clone()));
         adjust(&mut config);
         Self {
@@ -316,6 +325,7 @@ impl Rig {
             game: FakeGame::new(false),
             receipt,
             keys,
+            pad,
             sequence: 0,
             timer: 0,
         }
@@ -385,6 +395,14 @@ impl Rig {
 
     fn release(&self, key: u8) {
         self.keys.borrow_mut().remove(&key);
+    }
+
+    /// Hold exactly these pad buttons.
+    fn hold(&self, buttons: u32) {
+        self.pad.set(Reading {
+            buttons,
+            sticks: false,
+        });
     }
 }
 
@@ -1489,7 +1507,8 @@ return function(vi)
   vi.draw_label(cx + 22 * s, cy + 98 * s, "All units respond Code 3.", { size = 18 * s, color = 0xFFFFFFE6 })
 
   -- Key prompts, centred near the bottom.
-  local prompts = { { "E", "Cuff" }, { "F", "Search" }, { "G", "Release" } }
+  local pad = vi.input_device() == "gamepad"
+  local prompts = { { "E", "Cuff", "A" }, { "F", "Search", "X" }, { "G", "Release", "Y" } }
   local size, label = 28 * s, { font = "display", size = 24 * s, shadow = true, tracking = 0.5 * s }
   local total = 0
   for i, p in ipairs(prompts) do
@@ -1497,12 +1516,40 @@ return function(vi)
   end
   local px, py = (w - total) / 2, h - 132 * s
   for _, p in ipairs(prompts) do
-    px = px + vi.draw_keycap(px, py, p[1], { size = size }) + 10 * s
+    px = px + vi.draw_keycap(px, py, pad and p[3] or p[1], { size = size, pad = pad }) + 10 * s
     local _, lh = vi.measure_text(p[2], label)
     px = px + vi.draw_label(px, py + (size - lh) / 2, p[2]:upper(), label) + 36 * s
   end
 
   vi.show_menu("Patrol", selected, { "Request backup", "Run a plate", "Call the coroner", "Issue a citation", "Go off duty" })
+end
+"#;
+
+/// Every pad glyph, filled and outlined, at three sizes, with labels.
+const PAD_GLYPHS: &str = r#"
+local names = { "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "START", "BACK", "LS", "RS", "UP", "DOWN", "LEFT", "RIGHT" }
+return function(vi)
+  local w, h = vi.display_size()
+  local s = (h or 1080) / 1080
+  vi.draw_rect(40 * s, 380 * s, 1500 * s, 360 * s, 0x3A1C42EC, 0x683264E6, 6 * s)
+  local y = 410 * s
+  for _, row in ipairs({ { 22, true }, { 28, true }, { 40, true }, { 28, false } }) do
+    local size, filled = row[1] * s, row[2]
+    local x = 70 * s
+    for _, name in ipairs(names) do
+      x = x + vi.draw_keycap(x, y, name, { pad = true, size = size, filled = filled }) + 14 * s
+    end
+    y = y + size + 30 * s
+  end
+  -- Prompts as a mod would show them over the world.
+  local label = { font = "display", size = 24 * s, shadow = true, tracking = 0.5 * s }
+  local x, py = 70 * s, 820 * s
+  for _, p in ipairs({ { "A", "CUFF" }, { "X", "SEARCH" }, { "Y", "RELEASE" }, { "RB", "NEXT" }, { "LEFT", "BACK" } }) do
+    x = x + vi.draw_keycap(x, py, p[1], { pad = true, size = 28 * s }) + 10 * s
+    local _, lh = vi.measure_text(p[2], label)
+    x = x + vi.draw_label(x, py + (28 * s - lh) / 2, p[2], label) + 36 * s
+  end
+  vi.show_menu("Patrol", 2, { "Request backup", "Run a plate", "Call the coroner", "Go off duty" })
 end
 "#;
 
@@ -1827,7 +1874,7 @@ fn compose_time() {
             }));
         }
         for (i, key) in ["E", "F", "G"].iter().enumerate() {
-            let width = overlay::keycap_width(&mut writer, key, 28.0);
+            let width = overlay::keycap_width(&mut writer, key, 28.0, None);
             items.push(Item::Keycap(Keycap {
                 left: x0 + 24.0 + i as f32 * 140.0,
                 top: y0 + 350.0,
@@ -1835,6 +1882,7 @@ fn compose_time() {
                 size: 28.0,
                 filled: true,
                 width,
+                pad: None,
             }));
         }
         items
@@ -1937,18 +1985,21 @@ fn compose_time() {
     // The same HUD with the menu open, which widens the picture to the
     // menu's corner.
     let mut with_menu = items.clone();
-    with_menu.push(Item::Menu(lua_host::MenuFrame {
-        title: "Patrol".into(),
-        selected: 1,
-        rows: [
-            "Request backup",
-            "Run a plate",
-            "Call the coroner",
-            "Go off duty",
-        ]
-        .map(String::from)
-        .to_vec(),
-    }));
+    with_menu.push(Item::Menu(
+        lua_host::MenuFrame {
+            title: "Patrol".into(),
+            selected: 1,
+            rows: [
+                "Request backup",
+                "Run a plate",
+                "Call the coroner",
+                "Go off duty",
+            ]
+            .map(String::from)
+            .to_vec(),
+        },
+        Device::Keyboard,
+    ));
     let (wide, ..) = overlay::compose(&with_menu, display, &mut fonts).unwrap();
     let started = Instant::now();
     for _ in 0..50 {
@@ -2031,37 +2082,57 @@ fn hud_preview() {
         }
         pixmap
     };
-    let render = |name: &str, display: (u32, u32), fonts: Option<PathBuf>| {
-        let mut rig = Rig::with(&format!("preview-{name}"), |config| {
-            config.fonts = fonts;
-        });
-        rig.host.display.set(Some(display));
-        rig.add("police-hud", POLICE_HUD);
-        rig.ticks(2);
-        assert_eq!(rig.state("police-hud"), "running", "{:?}", rig.host.lines());
-        let shows = rig.host.shows.borrow();
-        let (_, picture, x, y) = shows.last().unwrap();
-        let overlay = Pixmap::from_vec(
-            picture.pixels().to_vec(),
-            IntSize::from_wh(picture.width(), picture.height()).unwrap(),
-        )
-        .unwrap();
-        let mut shot = frame(display.0, display.1);
-        shot.draw_pixmap(
-            *x,
-            *y,
-            overlay.as_ref(),
-            &PixmapPaint::default(),
-            Transform::identity(),
-            None,
-        );
-        let path = out.join(format!("{name}.png"));
-        shot.save_png(&path).unwrap();
-        overlay
-            .save_png(out.join(format!("{name}-overlay.png")))
+    let render_mod =
+        |name: &str, display: (u32, u32), fonts: Option<PathBuf>, lua: &str, gamepad: bool| {
+            let mut rig = Rig::with(&format!("preview-{name}"), |config| {
+                config.fonts = fonts;
+            });
+            rig.host.display.set(Some(display));
+            rig.add("preview", lua);
+            if gamepad {
+                rig.pad.set(Reading {
+                    buttons: 0,
+                    sticks: true,
+                });
+            }
+            rig.ticks(2);
+            assert_eq!(rig.state("preview"), "running", "{:?}", rig.host.lines());
+            let shows = rig.host.shows.borrow();
+            let (_, picture, x, y) = shows.last().unwrap();
+            let overlay = Pixmap::from_vec(
+                picture.pixels().to_vec(),
+                IntSize::from_wh(picture.width(), picture.height()).unwrap(),
+            )
             .unwrap();
-        println!("wrote {}", path.display());
+            let mut shot = frame(display.0, display.1);
+            shot.draw_pixmap(
+                *x,
+                *y,
+                overlay.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                None,
+            );
+            let path = out.join(format!("{name}.png"));
+            shot.save_png(&path).unwrap();
+            overlay
+                .save_png(out.join(format!("{name}-overlay.png")))
+                .unwrap();
+            println!("wrote {}", path.display());
+        };
+    let render = |name: &str, display: (u32, u32), fonts: Option<PathBuf>| {
+        render_mod(name, display, fonts, POLICE_HUD, false);
     };
+    render_mod("hud-1080p-gamepad", (1920, 1080), None, POLICE_HUD, true);
+    render_mod("hud-720p-gamepad", (1280, 720), None, POLICE_HUD, true);
+    render_mod("pad-glyphs-1080p", (1920, 1080), None, PAD_GLYPHS, true);
+    render_mod(
+        "pad-glyphs-no-fonts",
+        (1920, 1080),
+        Some(PathBuf::from("no such fonts folder")),
+        PAD_GLYPHS,
+        true,
+    );
     render("hud-1080p", (1920, 1080), None);
     render("hud-720p", (1280, 720), None);
     render(
@@ -2142,6 +2213,313 @@ fn captured_keys_follow_what_mods_ask_for_each_tick() {
         *rig.host.captures.borrow(),
         [vec![0x26, 0x75], vec![0x26, 0x41, 0x75], vec![]]
     );
+}
+
+// --- Controllers -------------------------------------------------------------
+
+#[test]
+fn pad_buttons_are_read_as_held_and_as_presses() {
+    let mut rig = Rig::new("pad");
+    rig.add(
+        "m",
+        r#"return function(vi)
+            assert(vi.pad.A == 0x1000 and vi.pad.B == 0x2000 and vi.pad.RB == 0x200 and vi.pad.UP == 1)
+            assert(vi.pad.START == 0x10 and vi.pad.BACK == 0x20 and vi.pad.LT == 0x10000 and vi.pad.RT == 0x20000)
+            local pressed = vi.pad_pressed(vi.pad.A)
+            assert(pressed == vi.pad_pressed("a") and pressed == vi.pad_pressed(0x1000.0))
+            vi.log(string.format("A down=%s pressed=%s combo=%s held=%s device=%s",
+                tostring(vi.pad_down(vi.pad.A)), tostring(pressed),
+                tostring(vi.pad_pressed(vi.pad.RB | vi.pad.LEFT)), tostring(vi.pad_down("RB + left")),
+                vi.input_device()))
+            for _, bad in ipairs({ "Z", "", 0, 0x400, 0x40000, -1, true }) do
+                local ok, err = pcall(vi.pad_down, bad)
+                assert(not ok and err:find("a pad button is"), tostring(bad))
+            end
+        end"#,
+    );
+    rig.tick();
+    rig.hold(pad::A);
+    rig.ticks(2);
+    rig.hold(0);
+    rig.tick();
+    rig.hold(pad::RB);
+    rig.tick();
+    rig.hold(pad::RB | pad::LEFT);
+    rig.ticks(2);
+    rig.hold(0);
+    rig.press(0x57);
+    rig.tick();
+    let lines: Vec<String> = rig
+        .host
+        .lines()
+        .into_iter()
+        .filter(|line| line.contains("down="))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "m: A down=false pressed=false combo=false held=false device=keyboard",
+            "m: A down=true pressed=true combo=false held=false device=gamepad",
+            "m: A down=true pressed=false combo=false held=false device=gamepad",
+            "m: A down=false pressed=false combo=false held=false device=gamepad",
+            "m: A down=false pressed=false combo=false held=false device=gamepad",
+            "m: A down=false pressed=false combo=true held=true device=gamepad",
+            "m: A down=false pressed=false combo=false held=true device=gamepad",
+            "m: A down=false pressed=false combo=false held=false device=keyboard",
+        ]
+    );
+    assert_eq!(rig.state("m"), "running", "{:?}", rig.host.lines());
+}
+
+#[test]
+fn a_pad_button_held_when_the_host_starts_is_not_a_press() {
+    let mut rig = Rig::new("pad-held");
+    rig.hold(pad::A);
+    rig.add(
+        "m",
+        "return function(vi) vi.log('pressed=' .. tostring(vi.pad_pressed('A')) .. ' ' .. vi.input_device()) end",
+    );
+    rig.ticks(2);
+    assert_eq!(rig.host.count("pressed=false keyboard"), 2);
+}
+
+#[test]
+fn captured_pad_buttons_merge_with_keys_into_one_call() {
+    let mut rig = Rig::new("pad-capture");
+    rig.add(
+        "a",
+        r#"local n = 0 return function(vi)
+            n = n + 1
+            if n <= 4 then
+                vi.capture_keys(0x75)
+                -- Triggers cannot be kept from the game and are left out.
+                assert(vi.capture_pad(vi.pad.A, "RB+LEFT", vi.pad.LT) == true)
+            end
+            if n == 5 then vi.capture_keys(0x75) end
+        end"#,
+    );
+    rig.add(
+        "b",
+        "local n = 0 return function(vi) n = n + 1 if n == 2 then vi.capture_pad('Y') end end",
+    );
+    rig.ticks(6);
+    let a_rb_left = (pad::A | pad::RB | pad::LEFT) as u16;
+    // Told only when keys or buttons change; a change of buttons alone is a change.
+    assert_eq!(
+        *rig.host.captures.borrow(),
+        [vec![0x75], vec![0x75], vec![0x75], vec![0x75], vec![]]
+    );
+    assert_eq!(
+        *rig.host.pad_captures.borrow(),
+        [a_rb_left, a_rb_left | pad::Y as u16, a_rb_left, 0, 0]
+    );
+}
+
+/// A menu mod that logs every input it gets.
+const PAD_MENU: &str = r#"
+local open, selected = true, 1
+return function(vi)
+  local input = vi.menu_input
+  if input then vi.log("input=" .. input) end
+  if input == "toggle" then open = not open end
+  if not open then return end
+  if input == "down" then selected = selected % 3 + 1 end
+  if input == "up" then selected = (selected - 2) % 3 + 1 end
+  vi.show_menu("Pad", selected, { "One", "Two", "Three" })
+end
+"#;
+
+fn inputs(rig: &Rig) -> Vec<String> {
+    rig.host
+        .lines()
+        .into_iter()
+        .filter_map(|line| line.strip_prefix("m: input=").map(str::to_owned))
+        .collect()
+}
+
+/// Hold `buttons` for one tick, then nothing for one.
+fn tap_pad(rig: &mut Rig, buttons: u32) {
+    rig.hold(buttons);
+    rig.tick();
+    rig.hold(0);
+    rig.tick();
+}
+
+#[test]
+fn lua_menus_are_navigated_and_toggled_by_pad() {
+    let mut rig = Rig::new("pad-menu");
+    rig.add("m", PAD_MENU);
+    rig.ticks(2);
+    // While a menu is up, up, down, A and B are kept from the game.
+    assert_eq!(
+        *rig.host.pad_captures.borrow().last().unwrap(),
+        pad::MENU as u16
+    );
+    assert_eq!(
+        *rig.host.captures.borrow().last().unwrap(),
+        [0x08, 0x0D, 0x26, 0x28]
+    );
+
+    rig.hold(pad::DOWN);
+    rig.ticks(3);
+    rig.hold(0);
+    rig.tick();
+    tap_pad(&mut rig, pad::UP);
+    tap_pad(&mut rig, pad::A);
+    tap_pad(&mut rig, pad::B);
+    // RB alone does nothing; RB + D-pad left toggles.
+    rig.hold(pad::RB);
+    rig.tick();
+    rig.hold(pad::RB | pad::LEFT);
+    rig.ticks(2);
+    assert_eq!(inputs(&rig), ["down", "up", "select", "back", "toggle"]);
+    rig.hold(0);
+    rig.tick();
+    assert_eq!(*rig.host.pad_captures.borrow().last().unwrap(), 0);
+    assert!(rig.host.captures.borrow().last().unwrap().is_empty());
+
+    // Closed, navigation goes to the game; the combination opens it again.
+    tap_pad(&mut rig, pad::DOWN);
+    tap_pad(&mut rig, pad::A);
+    assert_eq!(inputs(&rig).len(), 5);
+    rig.hold(pad::RB);
+    rig.tick();
+    tap_pad(&mut rig, pad::RB | pad::LEFT);
+    assert_eq!(inputs(&rig)[5..], ["toggle"]);
+    assert_eq!(
+        *rig.host.pad_captures.borrow().last().unwrap(),
+        pad::MENU as u16
+    );
+    // The mod menu's RB + D-pad right is not the Lua menu's.
+    rig.hold(pad::RB);
+    rig.tick();
+    tap_pad(&mut rig, pad::RB | pad::RIGHT);
+    assert_eq!(inputs(&rig).len(), 6);
+    assert_eq!(rig.state("m"), "running");
+}
+
+#[test]
+fn the_button_that_completes_the_pad_combination_is_not_navigation() {
+    let mut rig = Rig::with("pad-combo", |config| config.menu_pad = pad::RB | pad::A);
+    rig.add("m", PAD_MENU);
+    rig.ticks(2);
+    // RB + A closes without selecting.
+    rig.hold(pad::RB);
+    rig.tick();
+    rig.hold(pad::RB | pad::A);
+    rig.tick();
+    assert_eq!(inputs(&rig), ["toggle"]);
+    // And opens again; A still held on the next tick is no select.
+    rig.hold(pad::RB);
+    rig.tick();
+    rig.hold(pad::RB | pad::A);
+    rig.ticks(3);
+    assert_eq!(inputs(&rig), ["toggle", "toggle"]);
+    rig.hold(0);
+    rig.tick();
+    tap_pad(&mut rig, pad::A);
+    assert_eq!(inputs(&rig), ["toggle", "toggle", "select"]);
+
+    // Without a combination the pad does not toggle; the key still does.
+    let mut rig = Rig::with("pad-combo-off", |config| config.menu_pad = 0);
+    rig.add("m", PAD_MENU);
+    rig.ticks(2);
+    tap_pad(&mut rig, pad::RB | pad::LEFT);
+    rig.press(0x76);
+    rig.tick();
+    assert_eq!(inputs(&rig), ["toggle"]);
+}
+
+#[test]
+fn the_menu_footer_shows_the_buttons_of_the_device_used_last() {
+    let mut rig = Rig::new("pad-footer");
+    rig.add("m", PAD_MENU);
+    let frame = lua_host::MenuFrame {
+        title: "Pad".into(),
+        selected: 0,
+        rows: ["One", "Two", "Three"].map(String::from).to_vec(),
+    };
+    let expected = |device| {
+        overlay::compose(
+            &[Item::Menu(frame.clone(), device)],
+            (1920, 1080),
+            &mut UiFonts::new(None),
+        )
+        .unwrap()
+        .0
+    };
+    let (keyboard, gamepad) = (expected(Device::Keyboard), expected(Device::Gamepad));
+    assert!(keyboard != gamepad);
+    rig.tick();
+    assert!(rig.host.shows.borrow().last().unwrap().1 == keyboard);
+    // A stick leaving its dead zone switches the prompts, with no menu input.
+    rig.pad.set(Reading {
+        buttons: 0,
+        sticks: true,
+    });
+    rig.tick();
+    assert!(rig.host.shows.borrow().last().unwrap().1 == gamepad);
+    assert_eq!(rig.host.shows.borrow().len(), 2);
+    // Any key switches back.
+    rig.press(b'W');
+    rig.tick();
+    assert!(rig.host.shows.borrow().last().unwrap().1 == keyboard);
+    assert!(inputs(&rig).is_empty());
+
+    // The footer's right end: the B button's red at the bottom right.
+    let picture = &gamepad;
+    let pixel = |px: u32, py: u32| {
+        let at = ((py * picture.width() + px) * 4) as usize;
+        picture.pixels()[at..at + 4].to_vec()
+    };
+    let foot_mid = picture.height() - 28 - 17;
+    let red = pixel(picture.width() - 28 - 4, foot_mid);
+    assert!(red[0] > 150 && red[1] < 90 && red[2] < 90, "{red:?}");
+}
+
+#[test]
+fn pad_key_caps_draw_controller_glyphs() {
+    let mut rig = Rig::new("pad-caps");
+    rig.add(
+        "m",
+        r#"return function(vi)
+            assert(vi.draw_keycap(10, 10, "A", { pad = true, size = 40 }) == 40)
+            assert(vi.draw_keycap(60, 10, vi.pad.UP, { pad = true, size = 40 }) == 40)
+            local lb = vi.draw_keycap(110, 10, "lb", { pad = true, size = 40 })
+            assert(lb > 50 and lb < 80, lb)
+            assert(vi.draw_keycap(200, 10, "Y", { pad = true, size = 40, filled = false }) == 40)
+            -- Without pad = true a number is the key's text.
+            assert(vi.draw_keycap(250, 10, 5) >= 22)
+            for _, bad in ipairs({ "A+B", "Q", vi.pad.RB | vi.pad.LEFT }) do
+                local ok, err = pcall(vi.draw_keycap, 0, 0, bad, { pad = true })
+                assert(not ok and (err:find("one button") or err:find("a pad button")), tostring(bad))
+            end
+            assert(not pcall(vi.draw_keycap, 0, 0, "A", { pad = "yes" }))
+            assert(not pcall(vi.draw_keycap, 0, 0, {}))
+        end"#,
+    );
+    rig.ticks(2);
+    assert_eq!(rig.state("m"), "running", "{:?}", rig.host.lines());
+    let shows = rig.host.shows.borrow();
+    let (_, picture, x, y) = shows.last().unwrap();
+    let pixel = |px: i32, py: i32| {
+        let at = (((py - y) * picture.width() as i32 + (px - x)) * 4) as usize;
+        picture.pixels()[at..at + 4].to_vec()
+    };
+    // A: a green disc; its letter is white.
+    let green = pixel(16, 30);
+    assert!(
+        green[1] > 140 && green[0] < 120 && green[2] < 100,
+        "{green:?}"
+    );
+    // The D-pad's up arm is lit and its down arm is not.
+    let up = pixel(80, 20);
+    let down = pixel(80, 44);
+    assert!(up[0] > 220 && up[3] > 220, "{up:?}");
+    assert!(down[0] < 80 && down[3] > 150, "{down:?}");
+    // The outlined Y: a dark middle with a yellow ring.
+    let ring = pixel(201, 30);
+    assert!(ring[0] > 150 && ring[1] > 100 && ring[2] < 80, "{ring:?}");
 }
 
 #[test]
@@ -2561,10 +2939,13 @@ fn inspector_menu_runs_in_game_with_keys_and_overlay() {
             selected,
             rows: lines[1..].iter().map(|line| line[2..].to_owned()).collect(),
         };
-        let expected =
-            overlay::compose(&[Item::Menu(frame)], (1920, 1080), &mut UiFonts::new(None))
-                .unwrap()
-                .0;
+        let expected = overlay::compose(
+            &[Item::Menu(frame, Device::Keyboard)],
+            (1920, 1080),
+            &mut UiFonts::new(None),
+        )
+        .unwrap()
+        .0;
         let shows = rig.host.shows.borrow();
         assert!(shows.last().unwrap().1 == expected, "menu is not {lines:?}");
     };

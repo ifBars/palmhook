@@ -159,6 +159,30 @@ function require(name) end
 ---@class palmhook.keycap_options
 ---@field size? number The cap's height in pixels, 6 to 160. Default 22.
 ---@field filled? boolean A white cap with dark text (default), or an outline with white text.
+---@field pad? boolean Draw a controller button instead: the label is a pad button name or `vi.pad` value.
+
+---A controller button: a `vi.pad` value (OR several for a combination, such as
+---`vi.pad.RB | vi.pad.A`) or names joined by `+`, such as `"A"` or `"RB+LEFT"`.
+---@alias PadButton integer|string
+
+---XInput button bits, plus `LT` and `RT` for a trigger pulled past XInput's threshold.
+---@class palmhook.pad
+---@field UP integer
+---@field DOWN integer
+---@field LEFT integer
+---@field RIGHT integer
+---@field START integer
+---@field BACK integer
+---@field LS integer Left stick press.
+---@field RS integer Right stick press.
+---@field LB integer
+---@field RB integer
+---@field A integer
+---@field B integer
+---@field X integer
+---@field Y integer
+---@field LT integer Left trigger; not an XInput bit, and cannot be captured.
+---@field RT integer Right trigger; not an XInput bit, and cannot be captured.
 
 ---@class palmhook.timer
 
@@ -177,7 +201,8 @@ local natives = {}
 ---@field mod { id: string, version: string } This mod's id and version.
 ---@field natives palmhook.natives Natives by catalog name, such as `vi.natives.GET_ENTITY_COORDS`.
 ---@field keys table<string, integer> Windows virtual-key codes, such as `vi.keys.F6` or `vi.keys.A`.
----@field menu_input MenuInput? The menu key pressed on this tick, if any.
+---@field pad palmhook.pad Controller button bits, such as `vi.pad.A` or `vi.pad.RB`.
+---@field menu_input MenuInput? The menu key or button pressed on this tick, if any.
 ---@field entity Entity? The player's ped, the same as `vi.player_ped()`.
 ---@field character integer? The player's character hash.
 vi = {}
@@ -235,6 +260,30 @@ function vi.key_pressed(key) end
 ---@return boolean
 function vi.capture_keys(...) end
 
+---Whether a controller button (every button of a combination) is held, on
+---any connected pad.
+---@param button PadButton Such as `vi.pad.A` or `"RB+LEFT"`.
+---@return boolean
+function vi.pad_down(button) end
+
+---Whether a controller button (the last button of a combination) went down
+---since the last tick. A button already held is not a press.
+---@param button PadButton
+---@return boolean
+function vi.pad_pressed(button) end
+
+---Ask the runtime to keep these controller buttons from the game for this
+---tick. Triggers cannot be kept and are ignored. Returns whether the runtime
+---supports it.
+---@param ... PadButton
+---@return boolean
+function vi.capture_pad(...) end
+
+---The device the player used last: a pad button or stick, or a key or mouse
+---button. Use it to show the right prompts.
+---@return "gamepad"|"keyboard"
+function vi.input_device() end
+
 ---Draw text at pixel coordinates for this tick. Returns whether the runtime
 ---draws overlays.
 ---@param x number
@@ -281,10 +330,13 @@ function vi.draw_label(x, y, text, opts) end
 function vi.measure_text(text, opts) end
 
 ---Draw a key prompt cap, such as the `E` of "[E] Cuff", with its top left
----corner at `x, y`. Returns its width.
+---corner at `x, y`. With `pad = true`, draws a controller button: A, B, X
+---and Y as coloured discs, bumpers, triggers, START and BACK as caps, LS and
+---RS as sticks, and UP, DOWN, LEFT and RIGHT as a D-pad with that arm lit.
+---Returns its width.
 ---@param x number
 ---@param y number
----@param key_label string
+---@param key_label string|PadButton
 ---@param opts? palmhook.keycap_options
 ---@return number width
 function vi.draw_keycap(x, y, key_label, opts) end

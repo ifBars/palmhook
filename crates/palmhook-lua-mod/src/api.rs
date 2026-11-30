@@ -22,8 +22,9 @@ use palmhook::{
     ValueKind, Vector3, WorldPosition, joaat, xbox_1_0_2_1,
 };
 
-use crate::overlay::{
-    self, Align, Fill, Font, Item, Keycap, Label, Style, TextItem, UiFonts, Writer,
+use crate::{
+    overlay::{self, Align, Fill, Font, Item, Keycap, Label, Style, TextItem, UiFonts, Writer},
+    pad,
 };
 
 /// Registry slot holding the tick's native caller.
@@ -71,6 +72,10 @@ pub(crate) struct Shared {
     pub fonts: Rc<RefCell<UiFonts>>,
     pub menu: RefCell<Option<MenuFrame>>,
     pub capture: RefCell<BTreeSet<u8>>,
+    /// XInput buttons the mod asked to keep from the game this tick.
+    pub capture_pad: Cell<u16>,
+    /// The pads on this tick and the device used last.
+    pub pad: Cell<pad::Frame>,
     /// Keys the mod asked about with `vi.key_pressed`: (last tick, this tick).
     pub watched: RefCell<BTreeMap<u8, (bool, bool)>>,
     pub game_timer: Cell<u32>,
@@ -104,6 +109,8 @@ impl Shared {
             fonts,
             menu: RefCell::default(),
             capture: RefCell::default(),
+            capture_pad: Cell::new(0),
+            pad: Cell::default(),
             watched: RefCell::default(),
             game_timer: Cell::new(0),
             display: Cell::new(None),
@@ -121,13 +128,16 @@ impl Shared {
         self
     }
 
-    /// Start a tick: forget the last tick's output and sample watched keys.
-    pub(crate) fn begin_tick(&self, game_timer: u32, display: Option<(u32, u32)>) {
+    /// Start a tick: forget the last tick's output, sample watched keys
+    /// and take the tick's pad reading.
+    pub(crate) fn begin_tick(&self, game_timer: u32, display: Option<(u32, u32)>, pad: pad::Frame) {
         self.logs.borrow_mut().clear();
         self.draws.borrow_mut().clear();
         self.counts.set([0; 3]);
         self.menu.borrow_mut().take();
         self.capture.borrow_mut().clear();
+        self.capture_pad.set(0);
+        self.pad.set(pad);
         self.game_timer.set(game_timer);
         self.display.set(display);
         self.tick_native_calls.set(0);
@@ -635,6 +645,33 @@ fn key_code(value: &Value) -> mlua::Result<u8> {
         .ok_or_else(|| Error::runtime("a key is a Windows virtual-key code from 1 to 254"))
 }
 
+/// Pad buttons from a `vi.pad` value (several OR-ed together are a
+/// combination) or names such as `"A"` or `"RB+LEFT"`.
+fn pad_buttons(value: &Value) -> mlua::Result<u32> {
+    let bits = match value {
+        Value::String(text) => text.to_str().ok().and_then(|text| pad::parse(&text)),
+        other => integer(other)
+            .and_then(|bits| u32::try_from(bits).ok())
+            .filter(|&bits| bits != 0 && bits & !pad::ALL == 0),
+    };
+    bits.ok_or_else(|| {
+        Error::runtime(
+            "a pad button is a vi.pad value such as vi.pad.A, or a name such as \"A\" or \"RB+LEFT\"",
+        )
+    })
+}
+
+/// The one pad button a key cap shows.
+fn pad_glyph(value: &Value) -> mlua::Result<u32> {
+    let bits = pad_buttons(value)?;
+    if bits.count_ones() != 1 {
+        return Err(Error::runtime(
+            "a pad key cap shows one button, such as \"A\" or vi.pad.LB",
+        ));
+    }
+    Ok(bits)
+}
+
 /// Build `vi` in a new state and run the prelude. Returns `vi` and the
 /// function that runs due timers.
 pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<(Table, Function)> {
@@ -774,6 +811,49 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<(Table, Fu
         })?,
     )?;
 
+    // Controllers: `vi.pad` holds the button bits.
+    let buttons = lua.create_table()?;
+    for (name, bit) in pad::NAMES {
+        buttons.set(name, bit)?;
+    }
+    vi.set("pad", buttons)?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "pad_down",
+        lua.create_function(move |_, button: Value| {
+            Ok(state.pad.get().down(pad_buttons(&button)?))
+        })?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "pad_pressed",
+        lua.create_function(move |_, button: Value| {
+            Ok(state.pad.get().pressed(pad_buttons(&button)?))
+        })?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "capture_pad",
+        lua.create_function(move |_, buttons: mlua::Variadic<Value>| {
+            let mut capture = state.capture_pad.get();
+            for button in buttons.iter() {
+                // Triggers cannot be kept from the game.
+                capture |= (pad_buttons(button)? & pad::CAPTURABLE) as u16;
+            }
+            state.capture_pad.set(capture);
+            Ok(state.host.input_capture)
+        })?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "input_device",
+        lua.create_function(move |_, ()| Ok(state.pad.get().device.name()))?,
+    )?;
+
     let state = Rc::clone(shared);
     vi.set(
         "draw_text",
@@ -809,7 +889,10 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<(Table, Fu
                 return Err(Error::runtime("one menu per tick is allowed"));
             }
             let frame = MenuFrame::from_lua(title, selected, rows)?;
-            state.draws.borrow_mut().push(Item::Menu(frame.clone()));
+            state
+                .draws
+                .borrow_mut()
+                .push(Item::Menu(frame.clone(), state.pad.get().device));
             *menu = Some(frame);
             Ok(())
         })?,
@@ -898,21 +981,42 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<(Table, Fu
     vi.set(
         "draw_keycap",
         lua.create_function(
-            move |_, (x, y, key, opts): (f64, f64, mlua::String, Option<Value>)| {
-                let text = label_text(&key)?;
+            move |_, (x, y, key, opts): (f64, f64, Value, Option<Value>)| {
                 let opts = options(opts, "draw_keycap")?;
                 let size = text_size(opts.as_ref())?;
-                let filled = match &opts {
-                    Some(opts) => match opts.get::<Value>("filled")? {
-                        Value::Nil => true,
-                        Value::Boolean(filled) => filled,
-                        _ => return Err(Error::runtime("filled is true or false")),
-                    },
-                    None => true,
+                let flag = |name: &str| -> mlua::Result<Option<bool>> {
+                    let Some(opts) = &opts else {
+                        return Ok(None);
+                    };
+                    match opts.get::<Value>(name)? {
+                        Value::Nil => Ok(None),
+                        Value::Boolean(flag) => Ok(Some(flag)),
+                        _ => Err(Error::runtime(format!("{name} is true or false"))),
+                    }
+                };
+                let filled = flag("filled")?.unwrap_or(true);
+                let button = match flag("pad")? {
+                    Some(true) => Some(pad_glyph(&key)?),
+                    _ => None,
+                };
+                let text = match (button, &key) {
+                    (Some(bit), _) => pad::name_of(bit).unwrap_or_default().to_owned(),
+                    (None, Value::String(key)) => label_text(key)?,
+                    (None, Value::Integer(_) | Value::Number(_)) => key.to_string()?,
+                    (None, other) => {
+                        return Err(Error::runtime(format!(
+                            "the key label is a string, got {}",
+                            other.type_name()
+                        )));
+                    }
                 };
                 state.spend(2, MAX_LABELS, "draw_label and draw_keycap")?;
-                let width =
-                    overlay::keycap_width(&mut Writer(state.fonts.borrow_mut().get()), &text, size);
+                let width = overlay::keycap_width(
+                    &mut Writer(state.fonts.borrow_mut().get()),
+                    &text,
+                    size,
+                    button,
+                );
                 state.draws.borrow_mut().push(Item::Keycap(Keycap {
                     left: position(x),
                     top: position(y),
@@ -920,6 +1024,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<(Table, Fu
                     size,
                     filled,
                     width,
+                    pad: button,
                 }));
                 Ok(f64::from(width))
             },

@@ -11,6 +11,9 @@
 
 - Mods can draw HUDs in the mod menu's style: `vi.draw_rect` (fills, gradients, rounded corners), `vi.draw_label` (the game's condensed display face or Segoe UI, with size, colour, alignment, shadow and letter spacing), `vi.measure_text` and `vi.draw_keycap` (key prompts). Everything a mod draws in a tick goes into the one overlay picture in call order. The fonts are read from Windows at run time; without them text falls back to the bitmap font.
 - `vi.show_menu` is drawn in the mod menu's style in the top right corner (title, rows, white selected row, item counter and key prompts) instead of the bitmap list. Its Lua API is unchanged.
+- Mods can be played on a controller. `vi.pad` holds the XInput button bits (plus `LT` and `RT` for the triggers), `vi.pad_down` and `vi.pad_pressed` read any connected pad by bit, name or combination such as `"RB+LEFT"`, `vi.capture_pad` keeps buttons from the game alongside `vi.capture_keys`, and `vi.input_device()` says whether the player last used the pad or the keyboard. Empty pad slots are polled once a second.
+- `vi.draw_keycap(x, y, label, { pad = true })` draws controller buttons: coloured A, B, X and Y discs, bumper, trigger, START and BACK caps, sticks, and a D-pad with one arm lit.
+- Lua menus work on a controller: RB + D-pad left toggles them (`PALMHOOK_LUA_MENU_PAD` changes it), the D-pad, A and B navigate and are kept from the game while a menu is open, and the menu's prompts switch to A and B after the pad is used.
 - `vi.draw_text` and the bitmap fallback draw Latin-1 letters such as `é` and `·` instead of `?`.
 - Mods can keep data between runs: `vi.save(name, text)`, `vi.load(name)` and `vi.remove(name)` work on small files in the mod's own folder, `lua-data/<mod id>` beside the Lua mods folder. Names are plain file names, a file holds at most 1 MiB, and a mod keeps at most 32 files.
 

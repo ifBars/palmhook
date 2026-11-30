@@ -1,6 +1,7 @@
 //! `vi.show_menu` in the mod menu's style: a plum panel in the top right
 //! corner with a condensed bold title, rows between hairlines, a white
-//! gradient behind the selected row, an item counter and key prompts. A
+//! gradient behind the selected row, an item counter and key prompts (A and
+//! B buttons when the player last used a controller). A
 //! smaller port of `palmhook-menu`'s renderer for a title and a list of
 //! labels. Lengths are for a 1080-line display and scale with it.
 
@@ -10,7 +11,10 @@ use palmhook_ui::{
     tiny_skia::Pixmap,
 };
 
-use crate::overlay::{self, Font, Writer};
+use crate::{
+    overlay::{self, Font, Writer},
+    pad::{self, Device},
+};
 
 const WIDTH: f32 = 560.0;
 const MARGIN_X: f32 = 64.0;
@@ -80,6 +84,7 @@ pub(crate) fn draw(
     pixmap: &mut Pixmap,
     writer: &mut Writer,
     frame: &MenuFrame,
+    device: Device,
     x: f32,
     y: f32,
     s: f32,
@@ -216,11 +221,16 @@ pub(crate) fn draw(
         0.0,
         palette::white(0.5),
     );
-    let cap = (22.0 * s).round();
     let prompt_px = 18.0 * s;
     let mut right = x0 + inner;
-    for (label, key) in [("BACK", "BKSP"), ("SELECT", "ENTER")] {
-        let key_w = overlay::keycap_width(writer, key, cap);
+    let prompts = match device {
+        Device::Keyboard => [("BACK", "BKSP", None), ("SELECT", "ENTER", None)],
+        Device::Gamepad => [("BACK", "B", Some(pad::B)), ("SELECT", "A", Some(pad::A))],
+    };
+    for (label, key, button) in prompts {
+        // Round pad buttons a little larger than the flat key caps.
+        let cap = (if button.is_some() { 26.0 } else { 22.0 } * s).round();
+        let key_w = overlay::keycap_width(writer, key, cap, button);
         let key_x = (right - key_w).round();
         overlay::draw_keycap(
             pixmap,
@@ -231,6 +241,7 @@ pub(crate) fn draw(
             cap,
             key_w,
             true,
+            button,
         );
         let label_w = writer.width(Font::Display, label, prompt_px, 0.5 * s);
         let label_x = key_x - 8.0 * s - label_w;

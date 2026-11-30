@@ -17,10 +17,13 @@ use palmhook::companion::Picture;
 use palmhook_ui::{
     paint::{self, Canvas, palette},
     text::{Face, Fonts},
-    tiny_skia::{Color, Pixmap},
+    tiny_skia::{Color, FillRule, Paint, Path, PathBuilder, Pixmap, Stroke, Transform},
 };
 
-use crate::menu;
+use crate::{
+    menu,
+    pad::{self, Device},
+};
 
 /// Each glyph pixel is drawn this many screen pixels wide and tall.
 pub(crate) const SCALE: i32 = 2;
@@ -165,7 +168,8 @@ pub(crate) struct Label {
     pub width: f32,
 }
 
-/// A key prompt: a rounded cap `size` tall with the key's name in it.
+/// A key prompt: a rounded cap `size` tall with the key's name in it, or a
+/// controller button's glyph when `pad` holds its bit.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Keycap {
     pub left: f32,
@@ -174,6 +178,7 @@ pub(crate) struct Keycap {
     pub size: f32,
     pub filled: bool,
     pub width: f32,
+    pub pad: Option<u32>,
 }
 
 /// A filled rectangle, a vertical gradient when `bottom` is set.
@@ -195,7 +200,8 @@ pub(crate) enum Item {
     Rect(Fill),
     Label(Label),
     Keycap(Keycap),
-    Menu(MenuFrame),
+    /// A menu, with prompts for the device used last.
+    Menu(MenuFrame, Device),
 }
 
 /// The TrueType fonts, read on first use and kept for the process.
@@ -403,13 +409,236 @@ fn keycap_text_size(size: f32) -> f32 {
     size * 0.64
 }
 
-/// Width of a key cap `size` tall holding `text`: at least square.
-pub(crate) fn keycap_width(writer: &mut Writer, text: &str, size: f32) -> f32 {
+/// Width of a key cap `size` tall holding `text`, or of the glyph of the
+/// pad button `pad`: at least square.
+pub(crate) fn keycap_width(writer: &mut Writer, text: &str, size: f32, pad: Option<u32>) -> f32 {
+    if let Some(button) = pad {
+        return pad_glyph_width(writer, button, size);
+    }
     let text_w = writer.width(Font::Display, text, keycap_text_size(size), 0.0);
     (text_w + size * 0.55).max(size).round()
 }
 
-/// Draw a key cap with its top left corner at `x, y`.
+/// How a pad button is drawn.
+enum Glyph {
+    /// A, B, X and Y: a disc in the button's colour.
+    Face(Color),
+    /// A stick press: a white disc with a ring.
+    Stick,
+    /// The D-pad with one arm lit: up, down, left or right.
+    Dpad(u32),
+    /// Bumpers and triggers: a cap rounder at the top.
+    Shoulder { top: f32 },
+    /// Start and back: a pill.
+    Pill,
+}
+
+fn glyph(button: u32) -> Glyph {
+    let rgb = |r, g, b| Color::from_rgba8(r, g, b, 255);
+    match button {
+        pad::A => Glyph::Face(rgb(84, 170, 52)),
+        pad::B => Glyph::Face(rgb(214, 54, 48)),
+        pad::X => Glyph::Face(rgb(38, 118, 214)),
+        pad::Y => Glyph::Face(rgb(226, 168, 12)),
+        pad::LS | pad::RS => Glyph::Stick,
+        pad::UP | pad::DOWN | pad::LEFT | pad::RIGHT => Glyph::Dpad(button),
+        pad::LB | pad::RB => Glyph::Shoulder { top: 0.34 },
+        pad::LT | pad::RT => Glyph::Shoulder { top: 0.5 },
+        _ => Glyph::Pill,
+    }
+}
+
+/// The text inside a pad glyph.
+fn glyph_text(button: u32) -> &'static str {
+    match button {
+        pad::LS => "L",
+        pad::RS => "R",
+        other => pad::name_of(other).unwrap_or_default(),
+    }
+}
+
+fn pad_glyph_width(writer: &mut Writer, button: u32, size: f32) -> f32 {
+    match glyph(button) {
+        Glyph::Face(_) | Glyph::Stick | Glyph::Dpad(_) => size.round(),
+        Glyph::Shoulder { .. } | Glyph::Pill => {
+            let text_w = writer.width(Font::Display, glyph_text(button), size * 0.56, 0.0);
+            (text_w + size * 0.75).max(size * 1.45).round()
+        }
+    }
+}
+
+/// A rectangle with corner radius `top` above and `bottom` below.
+fn two_radius_rect(x: f32, y: f32, w: f32, h: f32, top: f32, bottom: f32) -> Option<Path> {
+    let top = top.min(w / 2.0).min(h / 2.0);
+    let bottom = bottom.min(w / 2.0).min(h / 2.0);
+    let mut pb = PathBuilder::new();
+    pb.move_to(x + top, y);
+    pb.line_to(x + w - top, y);
+    pb.quad_to(x + w, y, x + w, y + top);
+    pb.line_to(x + w, y + h - bottom);
+    pb.quad_to(x + w, y + h, x + w - bottom, y + h);
+    pb.line_to(x + bottom, y + h);
+    pb.quad_to(x, y + h, x, y + h - bottom);
+    pb.line_to(x, y + top);
+    pb.quad_to(x, y, x + top, y);
+    pb.close();
+    pb.finish()
+}
+
+fn fill_path(pixmap: &mut Pixmap, path: &Path, color: Color) {
+    let mut paint = Paint::default();
+    paint.set_color(color);
+    paint.anti_alias = true;
+    pixmap.fill_path(path, &paint, FillRule::Winding, Transform::identity(), None);
+}
+
+fn stroke_path(pixmap: &mut Pixmap, path: &Path, width: f32, color: Color) {
+    let mut paint = Paint::default();
+    paint.set_color(color);
+    paint.anti_alias = true;
+    let stroke = Stroke {
+        width,
+        ..Stroke::default()
+    };
+    pixmap.stroke_path(path, &paint, &stroke, Transform::identity(), None);
+}
+
+/// Dark backing of outlined glyphs and the D-pad.
+fn glyph_backing() -> Color {
+    Color::from_rgba8(20, 12, 24, 150)
+}
+
+/// The D-pad, `size` square at `x, y`, with the arm for `lit` in white.
+fn draw_dpad(pixmap: &mut Pixmap, lit: u32, x: f32, y: f32, size: f32, filled: bool) {
+    let arm = size * 0.38;
+    let inner = (size - arm) / 2.0;
+    let mut pb = PathBuilder::new();
+    let points = [
+        (inner, 0.0),
+        (inner + arm, 0.0),
+        (inner + arm, inner),
+        (size, inner),
+        (size, inner + arm),
+        (inner + arm, inner + arm),
+        (inner + arm, size),
+        (inner, size),
+        (inner, inner + arm),
+        (0.0, inner + arm),
+        (0.0, inner),
+        (inner, inner),
+    ];
+    pb.move_to(x + points[0].0, y + points[0].1);
+    for (px, py) in &points[1..] {
+        pb.line_to(x + px, y + py);
+    }
+    pb.close();
+    let Some(plus) = pb.finish() else {
+        return;
+    };
+    let backing = if filled {
+        Color::from_rgba8(30, 18, 36, 210)
+    } else {
+        glyph_backing()
+    };
+    fill_path(pixmap, &plus, backing);
+    // The lit arm in white, up to the middle square.
+    let reach = inner + arm * 0.12;
+    let (ax, ay, aw, ah) = match lit {
+        pad::UP => (inner, 0.0, arm, reach),
+        pad::DOWN => (inner, size - reach, arm, reach),
+        pad::LEFT => (0.0, inner, reach, arm),
+        _ => (size - reach, inner, reach, arm),
+    };
+    Canvas {
+        pixmap: &mut *pixmap,
+        s: 1.0,
+    }
+    .fill_rect(x + ax, y + ay, aw, ah, palette::white(1.0));
+    stroke_path(pixmap, &plus, (size / 22.0).max(1.0), palette::white(0.9));
+}
+
+/// Draw the glyph of pad button `button`, `size` tall, at `x, y`.
+fn draw_pad_glyph(
+    pixmap: &mut Pixmap,
+    writer: &mut Writer,
+    button: u32,
+    x: f32,
+    y: f32,
+    size: f32,
+    width: f32,
+    filled: bool,
+) {
+    let line = (size / 16.0).max(1.0);
+    let text = glyph_text(button);
+    let (cx, cy, r) = (x + width / 2.0, y + size / 2.0, size / 2.0);
+    let centred = |writer: &mut Writer, pixmap: &mut Pixmap, px: f32, ink: Color| {
+        let w = writer.width(Font::Display, text, px, 0.0);
+        writer.draw(pixmap, Font::Display, text, cx - w / 2.0, cy, px, 0.0, ink);
+    };
+    match glyph(button) {
+        Glyph::Face(colour) => {
+            let disc = PathBuilder::from_circle(cx, cy, r - 0.5);
+            if filled {
+                if let Some(disc) = &disc {
+                    fill_path(pixmap, disc, colour);
+                    stroke_path(pixmap, disc, line, Color::from_rgba8(0, 0, 0, 70));
+                }
+                centred(writer, pixmap, size * 0.62, palette::white(1.0));
+            } else {
+                if let Some(disc) = &disc {
+                    fill_path(pixmap, disc, glyph_backing());
+                }
+                if let Some(ring) = PathBuilder::from_circle(cx, cy, r - line) {
+                    stroke_path(pixmap, &ring, 1.5 * line, colour);
+                }
+                centred(writer, pixmap, size * 0.62, colour);
+            }
+        }
+        Glyph::Stick => {
+            let (fill, ink) = if filled {
+                (palette::white(1.0), palette::ink())
+            } else {
+                (glyph_backing(), palette::white(1.0))
+            };
+            if let Some(disc) = PathBuilder::from_circle(cx, cy, r - 0.5) {
+                fill_path(pixmap, &disc, fill);
+                if !filled {
+                    stroke_path(pixmap, &disc, line, palette::white(0.92));
+                }
+            }
+            if let Some(ring) = PathBuilder::from_circle(cx, cy, r * 0.7) {
+                stroke_path(pixmap, &ring, line, ink);
+            }
+            centred(writer, pixmap, size * 0.5, ink);
+        }
+        Glyph::Dpad(lit) => draw_dpad(pixmap, lit, x, y, size, filled),
+        Glyph::Shoulder { .. } | Glyph::Pill => {
+            let shape = match glyph(button) {
+                Glyph::Shoulder { top } => {
+                    two_radius_rect(x, y, width, size, size * top, size * 0.16)
+                }
+                _ => two_radius_rect(x, y, width, size, size / 2.0, size / 2.0),
+            };
+            let ink = if filled {
+                palette::ink()
+            } else {
+                palette::white(1.0)
+            };
+            if let Some(shape) = &shape {
+                if filled {
+                    fill_path(pixmap, shape, palette::white(1.0));
+                } else {
+                    fill_path(pixmap, shape, glyph_backing());
+                    stroke_path(pixmap, shape, line, palette::white(0.92));
+                }
+            }
+            centred(writer, pixmap, size * 0.56, ink);
+        }
+    }
+}
+
+/// Draw a key cap, or the glyph of pad button `pad`, with its top left
+/// corner at `x, y`.
 pub(crate) fn draw_keycap(
     pixmap: &mut Pixmap,
     writer: &mut Writer,
@@ -419,7 +648,12 @@ pub(crate) fn draw_keycap(
     size: f32,
     width: f32,
     filled: bool,
+    pad: Option<u32>,
 ) {
+    if let Some(button) = pad {
+        draw_pad_glyph(pixmap, writer, button, x, y, size, width, filled);
+        return;
+    }
     let mut canvas = Canvas { pixmap, s: 1.0 };
     let radius = (size * 0.2).max(2.0);
     let ink = if filled {
@@ -539,7 +773,7 @@ fn bounds(item: &Item, menus: &mut menu::Stack) -> (f32, f32, f32, f32) {
             cap.left + cap.width + 1.0,
             cap.top + cap.size + 1.0,
         ),
-        Item::Menu(frame) => {
+        Item::Menu(frame, _) => {
             let place = menus.place(frame);
             (place.x, place.y, place.x + place.w, place.y + place.h)
         }
@@ -591,13 +825,15 @@ pub(crate) fn compose(
                 cap.size,
                 cap.width,
                 cap.filled,
+                cap.pad,
             ),
-            Item::Menu(frame) => {
+            Item::Menu(frame, device) => {
                 let place = menus.place(frame);
                 menu::draw(
                     &mut pixmap,
                     &mut writer,
                     frame,
+                    *device,
                     place.x - dx,
                     place.y - dy,
                     menus.scale(),

@@ -133,10 +133,32 @@ The site's native explorer shows each native's hash, wrapper layout and verifica
 | `vi.game_timer()` | Returns the current tick's 32-bit game timer. |
 | `vi.key_down(key)`, `vi.key_pressed(key)` | Read key state and press transitions. Use virtual-key codes or constants such as `vi.keys.F6`. |
 | `vi.capture_keys(...)` | Requests that the runtime consume these keys for the current tick, when the adapter supports input capture. |
+| `vi.pad_down(button)`, `vi.pad_pressed(button)` | Read controller buttons on any connected pad, held and pressed this tick. See [Controllers](#controllers). |
+| `vi.capture_pad(...)` | Requests that the runtime keep these controller buttons from the game for the current tick. |
+| `vi.input_device()` | Returns `"gamepad"` or `"keyboard"`, whichever the player used last. |
 | `vi.draw_text(x, y, text, color)` | Draws text in the 8x8 bitmap font on a dark box at pixel coordinates for the current tick. Color is optional and uses `0xRRGGBBAA`. See [Drawing a HUD](#drawing-a-hud) for game-style text. |
 | `vi.display_size()` | Returns the display width and height in pixels when available. |
 | `vi.host`, `vi.mod` | Report runtime capabilities and the current mod's ID and version. |
 | `vi.joaat(text)` | Returns the case-insensitive 32-bit game hash. |
+
+## Controllers
+
+The game is played on a controller, so mods can be too. `vi.pad` holds the XInput button bits: `UP`, `DOWN`, `LEFT`, `RIGHT` (the D-pad), `START`, `BACK`, `LS`, `RS` (stick presses), `LB`, `RB`, `A`, `B`, `X` and `Y`. `LT` and `RT` are set while a trigger is pulled past XInput's threshold. The host reads every connected pad once a tick and combines them.
+
+A button is a `vi.pad` value or its name, such as `"A"`. OR values together (`vi.pad.RB | vi.pad.A`) or join names with `+` (`"RB+A"`) for a combination: `vi.pad_down` is true while all of its buttons are held, and `vi.pad_pressed` on the tick the last of them goes down. A button already held when the host starts is not a press.
+
+`vi.capture_pad(...)` keeps buttons from the game for the tick, like `vi.capture_keys`, and the host sends both to the runtime together. Triggers and sticks cannot be kept from the game.
+
+`vi.input_device()` is `"gamepad"` after a button press or a stick pushed past its dead zone, and `"keyboard"` after a key or mouse button goes down. Use it to show the right prompts:
+
+```lua
+return function(vi)
+  local pad = vi.input_device() == "gamepad"
+  if vi.pad_pressed(vi.pad.X) or vi.key_pressed(vi.keys.E) then vi.log("cuffed") end
+  local x = 600 + vi.draw_keycap(600, 900, pad and "X" or "E", { size = 28, pad = pad }) + 10
+  vi.draw_label(x, 900, "CUFF", { font = "display", size = 24, shadow = true })
+end
+```
 
 ## Drawing a HUD
 
@@ -158,7 +180,7 @@ Label options, all optional:
 - `shadow`: `true` adds a soft dark offset, for text straight over the world.
 - `tracking`: extra pixels between letters.
 
-Key cap options are `size` (the cap's height, default 22) and `filled` (`true`, the default, is a white cap with dark text; `false` is an outline with white text).
+Key cap options are `size` (the cap's height, default 22) and `filled` (`true`, the default, is a white cap with dark text; `false` is an outline with white text). With `pad = true` the label is a controller button, a name or `vi.pad` value, drawn as the button: A, B, X and Y as green, red, blue and yellow discs, `LB`, `RB`, `LT`, `RT`, `START` and `BACK` as rounded caps, `LS` and `RS` as sticks, and `UP`, `DOWN`, `LEFT` and `RIGHT` as a D-pad with that arm lit. Face buttons, sticks and the D-pad are `size` square.
 
 The menu's colours, as `0xRRGGBBAA`: white text, `0x26162CFF` ink on white, `0xF070ACFF` pink accents, and a panel from `0x3A1C42EC` at the top to `0x683264E6` at the bottom.
 
@@ -182,7 +204,9 @@ The host draws the whole tick into one picture the size of what was drawn and up
 
 ## Menus
 
-Call `vi.show_menu(title, selected, rows)` once per tick to show a menu, drawn like the mod menu in the top right corner, with an item counter and key prompts. Menus from several mods stack downwards. Pass a one-based selection and 1 to 12 row labels. Titles and labels are printable UTF-8 up to 120 bytes. Omit the call to hide the menu. `vi.menu_input` is `nil` or one of `toggle`, `up`, `down`, `select` and `back`. In game, F7 toggles the menu by default. Use Up, Down, Enter and Backspace to navigate.
+Call `vi.show_menu(title, selected, rows)` once per tick to show a menu, drawn like the mod menu in the top right corner, with an item counter and key prompts. Menus from several mods stack downwards. Pass a one-based selection and 1 to 12 row labels. Titles and labels are printable UTF-8 up to 120 bytes. Omit the call to hide the menu. `vi.menu_input` is `nil` or one of `toggle`, `up`, `down`, `select` and `back`. In game, F7 or RB + D-pad left toggles the menu by default. Use Up, Down, Enter and Backspace, or the D-pad, A and B, to navigate. While a menu is open these keys and buttons are kept from the game, and the menu's prompts show A and B when the player last used a controller.
+
+The toggle avoids the mod menu's RB + X and RB + D-pad right. To change it, set `PALMHOOK_LUA_MENU_KEY` to a virtual-key code, or `PALMHOOK_LUA_MENU_PAD` to button names joined by `+` (such as `BACK+Y`), a bit mask, or `off`, before starting the runtime. The button that completes the combination is not also navigation.
 
 ```lua
 local open, selected = false, 1

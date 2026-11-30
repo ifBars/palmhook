@@ -26,6 +26,7 @@ use serde_json::json;
 use crate::{
     api::{self, HostInfo, Shared},
     overlay::{self, Item, UiFonts},
+    pad::{self, Reading, Tracker},
     receipt::Receipt,
 };
 
@@ -51,7 +52,8 @@ pub(crate) trait HostPort {
     fn display_size(&self) -> Option<(u32, u32)>;
     fn show(&self, layer: u32, picture: &Picture, x: i32, y: i32) -> bool;
     fn hide(&self, layer: u32);
-    fn capture_input(&self, keys: &[u8]);
+    /// Keep these keys and XInput buttons from the title until changed.
+    fn capture_input(&self, keys: &[u8], pad_buttons: u16);
 }
 
 impl HostPort for Host {
@@ -79,8 +81,8 @@ impl HostPort for Host {
     fn hide(&self, layer: u32) {
         Host::hide(self, layer);
     }
-    fn capture_input(&self, keys: &[u8]) {
-        Host::capture_input(self, keys, 0);
+    fn capture_input(&self, keys: &[u8], pad_buttons: u16) {
+        Host::capture_input(self, keys, pad_buttons);
     }
 }
 
@@ -100,7 +102,11 @@ pub(crate) struct Config {
     pub overlay: Duration,
     /// The key that sends `toggle` to `vi.menu_input`.
     pub menu_key: u8,
+    /// The pad buttons that, held together, send `toggle`; 0 for none.
+    pub menu_pad: u32,
     pub keys: Rc<dyn Fn(u8) -> bool>,
+    /// Reads the pads, once a tick.
+    pub pad: Box<dyn FnMut() -> Reading>,
     pub receipt: Option<Box<dyn Write>>,
     /// The folder the TrueType fonts are read from; `None`: the mod menu's
     /// (`VI_MOD_MENU_FONTS`, else the Windows font folder).
@@ -125,7 +131,12 @@ impl Config {
             stats: Duration::from_secs(5),
             overlay: Duration::from_millis(100),
             menu_key: keys::F7,
+            menu_pad: pad::DEFAULT_MENU_COMBO,
             keys: Rc::new(keys::is_down),
+            pad: {
+                let mut reader = pad::Reader::default();
+                Box::new(move || reader.read())
+            },
             receipt: None,
             fonts: None,
         }
@@ -133,8 +144,10 @@ impl Config {
 
     /// `PALMHOOK_LUA_DIR` or `VI_LUA_DIR` names the mods folder, else it is
     /// `lua` beside this DLL. `PALMHOOK_LUA_LOG` names the receipt file.
-    /// `PALMHOOK_LUA_BUDGET_MS` (1 to 1000) changes the per-tick budget and
-    /// `PALMHOOK_LUA_MENU_KEY` (a virtual-key code) the menu key.
+    /// `PALMHOOK_LUA_BUDGET_MS` (1 to 1000) changes the per-tick budget,
+    /// `PALMHOOK_LUA_MENU_KEY` (a virtual-key code) the menu key and
+    /// `PALMHOOK_LUA_MENU_PAD` (button names joined by `+`, a bit mask, or
+    /// `off`) the menu's pad combination.
     pub(crate) fn from_env(beside: Option<PathBuf>) -> Self {
         let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
         let dir = var("PALMHOOK_LUA_DIR")
@@ -152,6 +165,14 @@ impl Config {
         }
         if let Some(key) = number("PALMHOOK_LUA_MENU_KEY").filter(|key| (1..=254).contains(key)) {
             config.menu_key = key as u8;
+        }
+        if let Some(combo) = var("PALMHOOK_LUA_MENU_PAD") {
+            let combo = combo.to_string_lossy();
+            if combo.trim().eq_ignore_ascii_case("off") {
+                config.menu_pad = 0;
+            } else if let Some(bits) = pad::parse(&combo) {
+                config.menu_pad = bits;
+            }
         }
         if let Some(path) = var("PALMHOOK_LUA_LOG") {
             let file = std::fs::OpenOptions::new()
@@ -292,8 +313,9 @@ pub(crate) struct Engine {
     last_stats: Instant,
     overlay: OverlayState,
     fonts: Rc<RefCell<UiFonts>>,
-    captured: BTreeSet<u8>,
-    /// Menu keys held on the last tick: toggle, back, select, up, down.
+    captured: (BTreeSet<u8>, u16),
+    pad: Tracker,
+    /// Menu inputs held on the last tick: toggle, back, select, up, down.
     menu_keys: [bool; 5],
     sequence: u64,
 }
@@ -313,7 +335,8 @@ impl Engine {
             last_stats: Instant::now(),
             overlay: OverlayState::default(),
             fonts,
-            captured: BTreeSet::new(),
+            captured: (BTreeSet::new(), 0),
+            pad: Tracker::default(),
             menu_keys: [false; 5],
             sequence: 0,
         }
@@ -360,6 +383,7 @@ impl Engine {
                 "mutation": self.host.mutation,
                 "verified_natives": self.host.verified,
                 "callable_natives": callable,
+                "menu": { "key": self.config.menu_key, "pad": self.config.menu_pad },
                 "catalog_natives": NATIVES.len(),
                 "budget": {
                     "instructions": self.config.tick_budget.instructions,
@@ -610,19 +634,27 @@ impl Engine {
         }
     }
 
-    /// At most one menu event per tick, from key presses.
-    fn menu_input(&mut self, menu_open: bool) -> Option<MenuInput> {
-        let keys = [
-            (self.config.menu_key, MenuInput::Toggle, true),
-            (VK_BACK, MenuInput::Back, menu_open),
-            (VK_RETURN, MenuInput::Select, menu_open),
-            (VK_UP, MenuInput::Up, menu_open),
-            (VK_DOWN, MenuInput::Down, menu_open),
+    /// At most one menu event per tick, from key or pad presses. The
+    /// toggle comes first, so a button that completes the pad combination
+    /// is not also navigation; an input already held when a menu opens is
+    /// not a press.
+    fn menu_input(&mut self, menu_open: bool, pad: pad::Frame) -> Option<MenuInput> {
+        let inputs = [
+            (
+                self.config.menu_key,
+                self.config.menu_pad,
+                MenuInput::Toggle,
+                true,
+            ),
+            (VK_BACK, pad::B, MenuInput::Back, menu_open),
+            (VK_RETURN, pad::A, MenuInput::Select, menu_open),
+            (VK_UP, pad::UP, MenuInput::Up, menu_open),
+            (VK_DOWN, pad::DOWN, MenuInput::Down, menu_open),
         ];
         let mut input = None;
-        for (slot, (key, event, read)) in keys.into_iter().enumerate() {
-            let down = read && (self.config.keys)(key);
-            if down && !self.menu_keys[slot] && input.is_none() {
+        for (slot, (key, buttons, event, read)) in inputs.into_iter().enumerate() {
+            let down = (self.config.keys)(key) || pad.down(buttons);
+            if read && down && !self.menu_keys[slot] && input.is_none() {
                 input = Some(event);
             }
             self.menu_keys[slot] = down;
@@ -639,13 +671,17 @@ impl Engine {
             self.rescan(host);
         }
 
+        let reading = (self.config.pad)();
+        let pad = self.pad.update(reading, &*self.config.keys);
         let menu_open = self.mods().any(|loaded| loaded.had_menu);
-        let input = self.menu_input(menu_open);
+        let input = self.menu_input(menu_open, pad);
         let display = host.display_size();
         let mut items = Vec::new();
         let mut capture = BTreeSet::new();
+        let mut capture_pad = 0_u16;
         if menu_open {
             capture.extend([VK_BACK, VK_RETURN, VK_UP, VK_DOWN]);
+            capture_pad = pad::MENU as u16;
         }
 
         let mut sources = std::mem::take(&mut self.sources);
@@ -654,7 +690,7 @@ impl Engine {
                 continue;
             };
             let shared = Rc::clone(&loaded.shared);
-            shared.begin_tick(tick.game_timer, display);
+            shared.begin_tick(tick.game_timer, display, pad);
             shared.deadline.set(
                 self.config
                     .tick_budget
@@ -671,6 +707,7 @@ impl Engine {
                     loaded.consecutive = 0;
                     items.append(&mut shared.draws.borrow_mut());
                     capture.append(&mut shared.capture.borrow_mut());
+                    capture_pad |= shared.capture_pad.get();
                     loaded.had_menu = shared.menu.borrow_mut().take().is_some();
                 }
                 Err(error) => {
@@ -689,8 +726,9 @@ impl Engine {
             );
             self.receipt.event("fonts", json!({ "error": error }));
         }
+        let capture = (capture, capture_pad);
         if capture != self.captured && self.host.input_capture {
-            host.capture_input(&capture.iter().copied().collect::<Vec<_>>());
+            host.capture_input(&capture.0.iter().copied().collect::<Vec<_>>(), capture.1);
             self.captured = capture;
         }
         if self.last_stats.elapsed() >= self.config.stats {
@@ -747,7 +785,7 @@ impl Engine {
             return;
         }
         // A menu's place follows the display size.
-        let has_menu = items.iter().any(|item| matches!(item, Item::Menu(_)));
+        let has_menu = items.iter().any(|item| matches!(item, Item::Menu(..)));
         if items == self.overlay.shown && (!has_menu || display == self.overlay.display) {
             return;
         }
