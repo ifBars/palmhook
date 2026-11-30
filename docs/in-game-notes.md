@@ -91,6 +91,12 @@ For a driver who should flee, `TASK_FLEE_PED` is the most direct. Mission number
 
 On foot, `TASK_FLEE_PED(ped, player)` after `SET_PED_FLEE_ATTRIBUTES(ped, 2, false)` left the ped where it was (run5). Palmhook fills the wrapper's two extra flee cells with the scripts' most common values (style 5, flags 0), so a mod cannot choose another style yet.
 
+What works on foot: `TASK_GO_STRAIGHT_TO_COORD(ped, point, 3.0, 15000)` to a point about 60 m away from the player, given again every few seconds while the chase lasts. In run7 and run8b the ped ran off (3 m to 11 m in a few seconds, then out of view) where `TASK_FLEE_PED` alone had left them standing.
+
+## Map markers
+
+`BLIP_ADD_FOR_COORDS(style, position)` returns a handle, and `GET_BLIP_COORDS(handle)` reads the marker's position back while it is up (run7, run8b). `DOES_BLIP_EXIST(handle)` returned false for the same live handles in run8b, so do not use it to check a blip you made. The style hashes that worked: `blip_style_objective` `0x1857A152` and `blip_car` `0x682549AA`.
+
 ## Fixed layouts
 
 `TASK_VEHICLE_DRIVE_TO_DESTINATION` and `TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT` were generated with RDR2's separate x, y and z floats. Their wrappers load the destination as one vector, so the old layouts put y in the vector's z and shifted every later argument by a cell. Both now take a vector. The static check and the emulator pass with the new layouts; neither has been called in game since.
@@ -105,3 +111,5 @@ The scripts' most common values for `TASK_VEHICLE_DRIVE_TO_DESTINATION` are spee
 ## Probing more natives
 
 [`examples/lua/native-probe`](../examples/lua/native-probe/README.md) calls every read-only native in the catalog once, one per tick, against the player and a nearby ped and vehicle. It records which ones fail or crash and can resume after a crash. Its results are leads for this page; add a native here only once someone has checked what it does.
+
+The first full run (probe1, 2026-11-30, the build above, story mode, offline) called all 569 planned natives with no crash and no error: 566 returned a value and 3 were skipped on purpose (`GET_CLOSEST_VEHICLE`, and the two natives with known wrong layouts, `HAS_ENTITY_CLEAR_LOS_TO_COORD` and `IS_POSITION_OCCUPIED`). [`probe-runs/2026-11-30-probe1.json`](probe-runs/2026-11-30-probe1.json) lists each native with the arguments it got and the kind of result. The values themselves are left out. "Called without crashing" is all this shows; what each native means still needs its own check.

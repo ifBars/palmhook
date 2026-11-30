@@ -1,0 +1,2856 @@
+{
+ "run": "probe1",
+ "date": "2026-11-30",
+ "runtime": "VIctory-NVIDIA v2026.11.29.05 + Palmhook adapter (victory.exe b33000a1)",
+ "image": "Xbox 1.0.2.1 (SHA-256 e95020b2...8993)",
+ "host": "palmhook_lua.dll feature/lua-pad 5dcfe6d; probe from natives/in-game-notes 49eba4a",
+ "setting": "Story, offline, VI_COMPANION_MUTATION=1, one native per tick, player + one nearby ped and vehicle",
+ "summary": {
+  "ok": 566,
+  "failed": 0,
+  "skipped": 3,
+  "crashed": 0
+ },
+ "note": "Result values are left out on purpose (names, argument kinds and result kinds only).",
+ "natives": {
+  "ARE_ALL_NAVMESH_REGIONS_LOADED": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "CAN_PED_IN_COMBAT_SEE_TARGET": {
+   "ok": true,
+   "args": "player, ped",
+   "result": "boolean"
+  },
+  "CAN_PED_SEE_PED_CACHED": {
+   "ok": true,
+   "args": "player, ped",
+   "result": "integer"
+  },
+  "DOES_ANIM_DICT_EXIST": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "DOES_BLIP_EXIST": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "DOES_CAM_EXIST": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "DOES_ENTITY_BELONG_TO_THIS_SCRIPT": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "DOES_ENTITY_EXIST": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "DOES_ENTITY_HAVE_DRAWABLE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "DOES_ENTITY_HAVE_PHYSICS": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "DOES_NAVMESH_BLOCKING_OBJECT_EXIST": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "DOES_PARTICLE_FX_LOOPED_EXIST": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "DOES_PICKUP_EXIST": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "DOES_PICKUP_OBJECT_EXIST": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "DOES_PLAYER_VEH_HAVE_RADIO": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "DOES_SCRIPT_WITH_NAME_HASH_EXIST": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "DOES_STREAMED_TXD_EXIST": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "DOES_VOLUME_EXIST": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "GET_ACTIVE_VEHICLE_MISSION_TYPE": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_ANGLE_BETWEEN_2D_VECTORS": {
+   "ok": true,
+   "args": "1.0, 1.0, 1.0, 1.0",
+   "result": "number"
+  },
+  "GET_ANIMAL_TUNING_BOOL_PARAM": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "GET_APPROX_FLOOR_FOR_POINT": {
+   "ok": true,
+   "args": "1.0, 1.0",
+   "result": "number"
+  },
+  "GET_APPROX_HEIGHT_FOR_POINT": {
+   "ok": true,
+   "args": "1.0, 1.0",
+   "result": "number"
+  },
+  "GET_ATTRIBUTE_RANK": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "integer"
+  },
+  "GET_BEST_PED_WEAPON": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_BLIP_COORDS": {
+   "ok": true,
+   "args": "0",
+   "result": "vec3"
+  },
+  "GET_CAM_COORD": {
+   "ok": true,
+   "args": "0",
+   "result": "vec3"
+  },
+  "GET_CAM_FOV": {
+   "ok": true,
+   "args": "0",
+   "result": "number"
+  },
+  "GET_CAM_ROT": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "vec3"
+  },
+  "GET_CARRIABLE_ENTITY_STATE": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_CGOFFSET": {
+   "ok": true,
+   "args": "player",
+   "result": "vec3"
+  },
+  "GET_CLOCK_DAY_OF_MONTH": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_CLOCK_DAY_OF_WEEK": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_CLOCK_HOURS": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_CLOCK_MINUTES": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_CLOCK_MONTH": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_CLOCK_SECONDS": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_CLOCK_YEAR": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_CLOSEST_FIRE_POS": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "result": "other"
+  },
+  "GET_CLOSEST_POINT_ON_LINE": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), false",
+   "result": "vec3"
+  },
+  "GET_CLOSEST_VEHICLE": {
+   "skipped": true
+  },
+  "GET_COMBAT_FLOAT": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "number"
+  },
+  "GET_CONTROL_HOW_LONG_AGO": {
+   "ok": true,
+   "args": "0",
+   "result": "integer"
+  },
+  "GET_CONTROL_NORMAL": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "number"
+  },
+  "GET_CONTROL_UNBOUND_NORMAL": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "number"
+  },
+  "GET_CONTROL_VALUE": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "integer"
+  },
+  "GET_CURRENT_LANGUAGE": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_CURRENT_PED_WEAPON": {
+   "ok": true,
+   "args": "player",
+   "result": "other"
+  },
+  "GET_CURRENT_PED_WEAPON_ENTITY_INDEX": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "nil"
+  },
+  "GET_CURRENT_SCRIPTED_CONVERSATION_LINE": {
+   "ok": true,
+   "args": "0",
+   "result": "integer"
+  },
+  "GET_CURRENT_TARGET_FOR_PED": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "GET_CURR_WEATHER_STATE": {
+   "ok": true,
+   "args": "",
+   "result": "other"
+  },
+  "GET_DISCOVERABLE_NAME_HASH_AND_TYPE_FOR_ENTITY": {
+   "ok": true,
+   "args": "player",
+   "result": "other"
+  },
+  "GET_DRIVER_OF_VEHICLE": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "nil"
+  },
+  "GET_ENTITY_ALPHA": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_ENTITY_ATTACHED_TO": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "GET_ENTITY_BONE_INDEX_BY_NAME": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "integer"
+  },
+  "GET_ENTITY_COLLISION_DISABLED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "GET_ENTITY_COORDS": {
+   "ok": true,
+   "args": "player",
+   "result": "vec3"
+  },
+  "GET_ENTITY_FORWARD_VECTOR": {
+   "ok": true,
+   "args": "player",
+   "result": "vec3"
+  },
+  "GET_ENTITY_HEADING": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "GET_ENTITY_HEALTH": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_ENTITY_HEIGHT": {
+   "ok": true,
+   "args": "player, vec3(-2349.607, -5528.467, 6.994), false, false",
+   "result": "number"
+  },
+  "GET_ENTITY_LOD_DIST": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_ENTITY_MAX_HEALTH": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_ENTITY_MODEL": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_ENTITY_PLAYER_IS_FREE_AIMING_AT": {
+   "ok": true,
+   "args": "0",
+   "result": "other"
+  },
+  "GET_ENTITY_POPULATION_TYPE": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_ENTITY_ROTATION": {
+   "ok": true,
+   "args": "player",
+   "result": "vec3"
+  },
+  "GET_ENTITY_SPEED": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "GET_ENTITY_SPEED_VECTOR": {
+   "ok": true,
+   "args": "player",
+   "result": "vec3"
+  },
+  "GET_ENTITY_SUBMERGED_LEVEL": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "GET_ENTITY_TYPE": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_ENTITY_UPRIGHT_VALUE": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "GET_ENTITY_VELOCITY": {
+   "ok": true,
+   "args": "player",
+   "result": "vec3"
+  },
+  "GET_FINAL_RENDERED_CAM_COORD": {
+   "ok": true,
+   "args": "",
+   "result": "vec3"
+  },
+  "GET_FINAL_RENDERED_CAM_FOV": {
+   "ok": true,
+   "args": "",
+   "result": "number"
+  },
+  "GET_FINAL_RENDERED_CAM_ROT": {
+   "ok": true,
+   "args": "",
+   "result": "vec3"
+  },
+  "GET_FRAME_COUNT": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_FRAME_TIME": {
+   "ok": true,
+   "args": "",
+   "result": "number"
+  },
+  "GET_GAMEPLAY_CAM_COORD": {
+   "ok": true,
+   "args": "",
+   "result": "vec3"
+  },
+  "GET_GAMEPLAY_CAM_FOV": {
+   "ok": true,
+   "args": "",
+   "result": "number"
+  },
+  "GET_GAMEPLAY_CAM_RELATIVE_HEADING": {
+   "ok": true,
+   "args": "",
+   "result": "number"
+  },
+  "GET_GAMEPLAY_CAM_RELATIVE_PITCH": {
+   "ok": true,
+   "args": "",
+   "result": "number"
+  },
+  "GET_GAMEPLAY_CAM_ROT": {
+   "ok": true,
+   "args": "",
+   "result": "vec3"
+  },
+  "GET_GAME_TIMER": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_GPS_BLIP_ROUTE_FOUND": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "GET_GPS_BLIP_ROUTE_LENGTH": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "result": "other"
+  },
+  "GET_HASH_OF_THIS_SCRIPT_NAME": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_HEADING_FROM_VECTOR_2D": {
+   "ok": true,
+   "args": "1.0, 1.0",
+   "result": "number"
+  },
+  "GET_HUD_SCREEN_POSITION_FROM_WORLD_POSITION": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "result": "other"
+  },
+  "GET_ID_OF_THIS_THREAD": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_INDEXED_ITEM_IN_ITEMSET": {
+   "ok": true,
+   "args": "0, 117505",
+   "result": "integer"
+  },
+  "GET_INTERIOR_AT_COORDS": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "result": "integer"
+  },
+  "GET_INTERIOR_FROM_COLLISION": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "result": "integer"
+  },
+  "GET_INTERIOR_FROM_ENTITY": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_INTERIOR_FROM_PRIMARY_VIEW": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_INTERIOR_LOCATION_AND_NAMEHASH": {
+   "ok": true,
+   "args": "0",
+   "result": "vec3"
+  },
+  "GET_IS_ANIMAL": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "GET_IS_CARRIABLE_ENTITY": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "GET_IS_LOADING_SCREEN_ACTIVE": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "GET_IS_TASK_ACTIVE": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "GET_IS_WAYPOINT_RECORDING_LOADED": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "GET_ITEMSET_SIZE": {
+   "ok": true,
+   "args": "117505",
+   "result": "integer"
+  },
+  "GET_ITEM_INTERACTION_STATE": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_JACK_TARGET": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "GET_KEY_FOR_ENTITY_IN_ROOM": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_LAST_DRIVEN_VEHICLE": {
+   "ok": true,
+   "args": "",
+   "result": "nil"
+  },
+  "GET_LAST_PED_IN_VEHICLE_SEAT": {
+   "ok": true,
+   "args": "vehicle, 0",
+   "result": "nil"
+  },
+  "GET_MAX_AMMO": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "other"
+  },
+  "GET_MAX_AMMO_IN_CLIP": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "integer"
+  },
+  "GET_MAX_WANTED_LEVEL": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_MELEE_TARGET_FOR_PED": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "GET_MILLISECONDS_PER_GAME_MINUTE": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_MODEL_DIMENSIONS": {
+   "ok": true,
+   "args": "356890461",
+   "result": "vec3"
+  },
+  "GET_MUSIC_PLAYTIME": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_NAVMESH_ROUTE_DISTANCE_REMAINING": {
+   "ok": true,
+   "args": "player",
+   "result": "other"
+  },
+  "GET_NAVMESH_ROUTE_RESULT": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_NETWORK_TIME": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_NETWORK_TIME_ACCURATE": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_NUMBER_OF_FIRES_IN_RANGE": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), 20.0",
+   "result": "integer"
+  },
+  "GET_NUM_MODELS_IN_POPULATION_SET": {
+   "ok": true,
+   "args": "356890461",
+   "result": "integer"
+  },
+  "GET_NUM_UNLOCKED_RADIO_STATIONS": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_OFFSET_FROM_COORD_AND_HEADING_IN_WORLD_COORDS": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), 1.0, vec3(-2349.607, -5528.467, 6.994)",
+   "result": "vec3"
+  },
+  "GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS": {
+   "ok": true,
+   "args": "player, vec3(-2349.607, -5528.467, 6.994)",
+   "result": "vec3"
+  },
+  "GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS": {
+   "ok": true,
+   "args": "player, vec3(-2349.607, -5528.467, 6.994)",
+   "result": "vec3"
+  },
+  "GET_PEDS_JACKER": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "GET_PED_ACCURACY": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_PED_AMMO_BY_TYPE": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "integer"
+  },
+  "GET_PED_AMMO_TYPE_FROM_WEAPON": {
+   "ok": true,
+   "args": "player, 2725352035",
+   "result": "integer"
+  },
+  "GET_PED_BLACKBOARD_SCRIPT_BOOL": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "GET_PED_BLACKBOARD_SCRIPT_FLOAT": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "number"
+  },
+  "GET_PED_BLACKBOARD_SCRIPT_INT": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "integer"
+  },
+  "GET_PED_BONE_COORDS": {
+   "ok": true,
+   "args": "player, 0, vec3(-2349.607, -5528.467, 6.994)",
+   "result": "vec3"
+  },
+  "GET_PED_BONE_INDEX": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "integer"
+  },
+  "GET_PED_CAUSE_OF_DEATH": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_PED_COMBAT_MOVEMENT": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_PED_COMBAT_RANGE": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_PED_CONFIG_FLAG": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "GET_PED_DEFENSIVE_AREA_POSITION": {
+   "ok": true,
+   "args": "player, false",
+   "result": "vec3"
+  },
+  "GET_PED_DESIRED_MOVE_BLEND_RATIO": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "GET_PED_GRAPPLE_STATE": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_PED_GROUP_INDEX": {
+   "ok": true,
+   "args": "player",
+   "result": "entity"
+  },
+  "GET_PED_IN_VEHICLE_SEAT": {
+   "ok": true,
+   "args": "vehicle, 0",
+   "result": "nil"
+  },
+  "GET_PED_IS_BEING_GRAPPLED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "GET_PED_IS_GRAPPLING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "GET_PED_LAST_DAMAGE_BONE": {
+   "ok": true,
+   "args": "player",
+   "result": "other"
+  },
+  "GET_PED_MAX_HEALTH": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_PED_MODEL_NAME_IN_POPULATION_SET": {
+   "ok": true,
+   "args": "356890461, 0",
+   "result": "integer"
+  },
+  "GET_PED_MONEY": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_PED_PARACHUTE_STATE": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_PED_RELATIONSHIP_GROUP_HASH": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_PED_SOURCE_OF_DEATH": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "GET_PED_TIME_OF_DEATH": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_PED_TO_PLAYER_WEAPON_DAMAGE_MODIFIER": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "GET_PED_WAYPOINT_PROGRESS": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_PICKUP_OBJECT": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "GET_PLAYERS_LAST_VEHICLE": {
+   "ok": true,
+   "args": "",
+   "result": "nil"
+  },
+  "GET_PLAYER_INDEX": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_PLAYER_PED": {
+   "ok": true,
+   "args": "0",
+   "result": "other"
+  },
+  "GET_PLAYER_RADIO_STATION_INDEX": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_PLAYER_WANTED_LEVEL": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_RAIN_LEVEL": {
+   "ok": true,
+   "args": "",
+   "result": "number"
+  },
+  "GET_REAL_WORLD_TIME": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_RELATIONSHIP_BETWEEN_PEDS": {
+   "ok": true,
+   "args": "player, ped",
+   "result": "integer"
+  },
+  "GET_ROOM_KEY_FROM_ENTITY": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_SCRIPTED_COVER_POINT_COORDS": {
+   "ok": true,
+   "args": "0",
+   "result": "vec3"
+  },
+  "GET_SCRIPT_TIME_WITHIN_FRAME_IN_MICROSECONDS": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_SEAT_PED_IS_TRYING_TO_ENTER": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_SEAT_PED_IS_USING": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_SEQUENCE_PROGRESS": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_SNOW_LEVEL": {
+   "ok": true,
+   "args": "",
+   "result": "number"
+  },
+  "GET_STATUS_OF_SAVE_HIGH_QUALITY_PHOTO": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_STATUS_OF_SORTED_LIST_OPERATION": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_STATUS_OF_TAKE_HIGH_QUALITY_PHOTO": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_SYSTEM_TIME": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_SYSTEM_TIME_STEP": {
+   "ok": true,
+   "args": "",
+   "result": "number"
+  },
+  "GET_TIMECYCLE_MODIFIER_INDEX": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "GET_TIME_DIFFERENCE": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "integer"
+  },
+  "GET_TRAIN_CARRIAGE": {
+   "ok": true,
+   "args": "vehicle, 0",
+   "result": "nil"
+  },
+  "GET_TRANSPORT_CONFIG_FLAG": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "GET_VEHICLE_BODY_HEALTH": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "number"
+  },
+  "GET_VEHICLE_DOOR_LOCK_STATUS": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "integer"
+  },
+  "GET_VEHICLE_ENGINE_HEALTH": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "number"
+  },
+  "GET_VEHICLE_ESTIMATED_MAX_SPEED": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "number"
+  },
+  "GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "integer"
+  },
+  "GET_VEHICLE_MODEL_NUMBER_OF_SEATS": {
+   "ok": true,
+   "args": "356890461",
+   "result": "integer"
+  },
+  "GET_VEHICLE_NODE_POSITION": {
+   "ok": true,
+   "args": "0",
+   "result": "vec3"
+  },
+  "GET_VEHICLE_NUMBER_OF_PASSENGERS": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "integer"
+  },
+  "GET_VEHICLE_PED_IS_USING": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "GET_VEHICLE_PETROL_TANK_HEALTH": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "number"
+  },
+  "GET_VEHICLE_TRAILER_VEHICLE": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "other"
+  },
+  "GET_VEHICLE_WAYPOINT_PROGRESS": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_VEHICLE_WAYPOINT_TARGET_POINT": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_VOLUME_COORDS": {
+   "ok": true,
+   "args": "0",
+   "result": "vec3"
+  },
+  "GET_VOLUME_LOCK_REQUEST_STATUS": {
+   "ok": true,
+   "args": "0",
+   "result": "integer"
+  },
+  "GET_VOLUME_ROTATION": {
+   "ok": true,
+   "args": "0",
+   "result": "vec3"
+  },
+  "GET_VOLUME_SCALE": {
+   "ok": true,
+   "args": "0",
+   "result": "vec3"
+  },
+  "GET_WANTED_LEVEL_THRESHOLD": {
+   "ok": true,
+   "args": "0",
+   "result": "integer"
+  },
+  "GET_WANTED_SCORE": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "GET_WAYPOINT_DISTANCE_ALONG_ROUTE": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "number"
+  },
+  "GET_WEAPONTYPE_GROUP": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "integer"
+  },
+  "GET_WIND_SPEED": {
+   "ok": true,
+   "args": "",
+   "result": "number"
+  },
+  "GET_WORLD_POSITION_OF_ENTITY_BONE": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "vec3"
+  },
+  "HAS_ANIM_DICT_LOADED": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "HAS_ANIM_EVENT_FIRED": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "HAS_BULLET_IMPACTED_IN_AREA": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), 20.0, false, false",
+   "result": "boolean"
+  },
+  "HAS_CLIP_SET_LOADED": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "HAS_COLLISION_LOADED_AROUND_ENTITY": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "HAS_COLLISION_LOADED_AROUND_POSITION": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "result": "boolean"
+  },
+  "HAS_ENTITY_BEEN_DAMAGED_BY_ANY_OBJECT": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "HAS_ENTITY_BEEN_DAMAGED_BY_ANY_PED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY": {
+   "ok": true,
+   "args": "player, ped, false, false",
+   "result": "boolean"
+  },
+  "HAS_ENTITY_CLEAR_LOS_TO_COORD": {
+   "skipped": true
+  },
+  "HAS_ENTITY_COLLIDED_WITH_ANYTHING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "HAS_INSTANT_FILL_VEHICLE_POPULATION_FINISHED": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "HAS_MODEL_LOADED": {
+   "ok": true,
+   "args": "356890461",
+   "result": "boolean"
+  },
+  "HAS_MOTION_TYPE_ASSET_LOADED": {
+   "ok": true,
+   "args": "0, player",
+   "result": "boolean"
+  },
+  "HAS_NAMED_PTFX_ASSET_LOADED": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "HAS_OBJECT_BEEN_BROKEN": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "HAS_PED_GOT_WEAPON": {
+   "ok": true,
+   "args": "player, 2725352035",
+   "result": "boolean"
+  },
+  "HAS_STREAMED_TXD_LOADED": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "HAS_VEHICLE_ASSET_LOADED": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_AIM_CAM_ACTIVE": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_AMBIENT_SPEECH_DISABLED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_AMBIENT_SPEECH_PLAYING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ANY_HOSTILE_PED_NEAR_POINT": {
+   "ok": true,
+   "args": "player, vec3(-2349.607, -5528.467, 6.994), 20.0",
+   "result": "boolean"
+  },
+  "IS_ANY_SPEECH_PLAYING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_BULLET_IN_AREA": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), 20.0, false",
+   "result": "boolean"
+  },
+  "IS_CAM_ACTIVE": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_CAM_INTERPOLATING": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_CAM_RENDERING": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_CAM_SHAKING": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_CINEMATIC_CAM_RENDERING": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_COLLISION_MARKED_OUTSIDE": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "result": "boolean"
+  },
+  "IS_CONTROL_JUST_PRESSED": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "boolean"
+  },
+  "IS_CONTROL_JUST_RELEASED": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "boolean"
+  },
+  "IS_CONTROL_PRESSED": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "boolean"
+  },
+  "IS_CONTROL_RELEASED": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "boolean"
+  },
+  "IS_DOOR_CLOSED": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_ENTITY_AN_OBJECT": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_ATTACHED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_ATTACHED_TO_ANY_OBJECT": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_ATTACHED_TO_ANY_PED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_ATTACHED_TO_ANY_VEHICLE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_ATTACHED_TO_ENTITY": {
+   "ok": true,
+   "args": "player, ped",
+   "result": "boolean"
+  },
+  "IS_ENTITY_AT_COORD": {
+   "ok": true,
+   "args": "player, vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), false, false, 0",
+   "result": "boolean"
+  },
+  "IS_ENTITY_AT_ENTITY": {
+   "ok": true,
+   "args": "player, ped, vec3(-2349.607, -5528.467, 6.994), false, false, 0",
+   "result": "boolean"
+  },
+  "IS_ENTITY_A_MISSION_ENTITY": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_A_PED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_A_VEHICLE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_DEAD": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_IN_AIR": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_IN_AREA": {
+   "ok": true,
+   "args": "player, vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), false, false, 0",
+   "result": "boolean"
+  },
+  "IS_ENTITY_IN_WATER": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_OCCLUDED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_ON_FIRE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_ON_SCREEN": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_PLAYING_ANIM": {
+   "ok": true,
+   "args": "player, 0, 0, 0",
+   "result": "boolean"
+  },
+  "IS_ENTITY_STATIC": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_TOUCHING_ENTITY": {
+   "ok": true,
+   "args": "player, ped",
+   "result": "boolean"
+  },
+  "IS_ENTITY_TOUCHING_MODEL": {
+   "ok": true,
+   "args": "player, 356890461",
+   "result": "boolean"
+  },
+  "IS_ENTITY_UPRIGHT": {
+   "ok": true,
+   "args": "player, 1.0",
+   "result": "boolean"
+  },
+  "IS_ENTITY_UPSIDEDOWN": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_VISIBLE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_VISIBLE_TO_SCRIPT": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTITY_WAITING_FOR_WORLD_COLLISION": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_ENTRY_POINT_FOR_SEAT_CLEAR": {
+   "ok": true,
+   "args": "vehicle, ped, 0, false, false",
+   "result": "boolean"
+  },
+  "IS_EXPLOSION_ACTIVE_IN_AREA": {
+   "ok": true,
+   "args": "0, vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994)",
+   "result": "boolean"
+  },
+  "IS_EXPLOSION_IN_AREA": {
+   "ok": true,
+   "args": "0, vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994)",
+   "result": "boolean"
+  },
+  "IS_EXPLOSION_IN_SPHERE": {
+   "ok": true,
+   "args": "0, vec3(-2349.607, -5528.467, 6.994), 1.0",
+   "result": "boolean"
+  },
+  "IS_FIRST_PERSON_AIM_CAM_ACTIVE": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_FIRST_PERSON_CAMERA_ACTIVE": {
+   "ok": true,
+   "args": "0, 0, 0",
+   "result": "boolean"
+  },
+  "IS_GAMEPLAY_CAM_LOOKING_BEHIND": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_GAMEPLAY_CAM_RENDERING": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_GAMEPLAY_CAM_SHAKING": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_INSTANTLY_FILL_PED_POPULATION_FINISHED": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_INTERIOR_ENTITY_SET_ACTIVE": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "boolean"
+  },
+  "IS_INTERIOR_READY": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_INTERPOLATING_FROM_SCRIPT_CAMS": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_INTERPOLATING_TO_SCRIPT_CAMS": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_IPL_ACTIVE_HASH": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_ITEMSET_VALID": {
+   "ok": true,
+   "args": "117505",
+   "result": "boolean"
+  },
+  "IS_LOAD_SCENE_ACTIVE": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_LOAD_SCENE_LOADED": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_LOOK_INVERTED": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_MAP_ENTITY_PINNED": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_MISSION_NEWS_STORY_UNLOCKED": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_MODEL_A_PED": {
+   "ok": true,
+   "args": "356890461",
+   "result": "boolean"
+  },
+  "IS_MODEL_A_VEHICLE": {
+   "ok": true,
+   "args": "356890461",
+   "result": "boolean"
+  },
+  "IS_MODEL_IN_CDIMAGE": {
+   "ok": true,
+   "args": "356890461",
+   "result": "boolean"
+  },
+  "IS_MODEL_VALID": {
+   "ok": true,
+   "args": "356890461",
+   "result": "boolean"
+  },
+  "IS_MOVE_BLEND_RATIO_RUNNING": {
+   "ok": true,
+   "args": "1.0",
+   "result": "boolean"
+  },
+  "IS_MOVE_BLEND_RATIO_SPRINTING": {
+   "ok": true,
+   "args": "1.0",
+   "result": "boolean"
+  },
+  "IS_NAVMESH_LOADED_IN_AREA": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994)",
+   "result": "boolean"
+  },
+  "IS_PED_ACTIVE_IN_SCENARIO": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "IS_PED_ARMED": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "IS_PED_A_PLAYER": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_BEING_ARRESTED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_BEING_JACKED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_BEING_STEALTH_KILLED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_BEING_STUNNED": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "IS_PED_CARRYING_WEAPON": {
+   "ok": true,
+   "args": "player, 2725352035",
+   "result": "boolean"
+  },
+  "IS_PED_CLIMBING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_CUFFED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_DEAD_OR_DYING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_DEFENSIVE_AREA_ACTIVE": {
+   "ok": true,
+   "args": "player, false",
+   "result": "boolean"
+  },
+  "IS_PED_DIVING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_DOING_DRIVEBY": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_ENTERING_ANY_TRANSPORT": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_ENTERING_TRANSPORT": {
+   "ok": true,
+   "args": "player, ped, false",
+   "result": "boolean"
+  },
+  "IS_PED_EVASIVE_DIVING": {
+   "ok": true,
+   "args": "player",
+   "result": "other"
+  },
+  "IS_PED_EXITING_SCENARIO": {
+   "ok": true,
+   "args": "player, false",
+   "result": "boolean"
+  },
+  "IS_PED_EXITING_TRANSPORT": {
+   "ok": true,
+   "args": "player, ped",
+   "result": "boolean"
+  },
+  "IS_PED_FACING_PED": {
+   "ok": true,
+   "args": "player, ped, 1.0",
+   "result": "boolean"
+  },
+  "IS_PED_FALLING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_FALLING_OVER": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_FATALLY_INJURED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_FLEEING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_GETTING_INTO_A_VEHICLE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_GETTING_UP": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_GOING_INTO_COVER": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_HUMAN": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_IN_ANY_VEHICLE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_IN_COMBAT": {
+   "ok": true,
+   "args": "player, ped",
+   "result": "boolean"
+  },
+  "IS_PED_IN_CURRENT_CONVERSATION": {
+   "ok": true,
+   "args": "0, player, 0",
+   "result": "boolean"
+  },
+  "IS_PED_IN_MELEE_COMBAT": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_IN_PARACHUTE_FREE_FALL": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_IN_WRITHE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_JACKING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_JUMPING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_JUMPING_OUT_OF_VEHICLE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_MALE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_MODEL": {
+   "ok": true,
+   "args": "player, 356890461",
+   "result": "boolean"
+  },
+  "IS_PED_ON_FOOT": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_ON_SPECIFIC_VEHICLE": {
+   "ok": true,
+   "args": "player, vehicle",
+   "result": "boolean"
+  },
+  "IS_PED_ON_VEHICLE": {
+   "ok": true,
+   "args": "player, false",
+   "result": "boolean"
+  },
+  "IS_PED_PERFORMING_MELEE_ACTION": {
+   "ok": true,
+   "args": "player, 0, 0",
+   "result": "boolean"
+  },
+  "IS_PED_RAGDOLL": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_READY_TO_RENDER": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_RELOADING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_RESPONDING_TO_EVENT": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "IS_PED_RESPONDING_TO_THREAT": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_RUNNING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_SHOOTING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_SITTING_IN_ANY_VEHICLE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_SITTING_IN_VEHICLE": {
+   "ok": true,
+   "args": "player, vehicle",
+   "result": "boolean"
+  },
+  "IS_PED_SPRINTING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_STILL": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_STOPPED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_STRAFING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_SWIMMING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_SWIMMING_UNDER_WATER": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_TRYING_TO_ENTER_A_LOCKED_VEHICLE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_USING_ACTION_MODE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_USING_SCENARIO_HASH": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "IS_PED_VAULTING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_WALKING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PED_WEAPON_READY_TO_SHOOT": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_PLAYER_DEAD": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_PLAYER_FREE_AIMING": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_PLAYER_FREE_AIMING_AT_ENTITY": {
+   "ok": true,
+   "args": "0, player",
+   "result": "boolean"
+  },
+  "IS_PLAYER_PLAYING": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_PLAYER_SWITCH_IN_PROGRESS": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_PLAYER_TARGETTING_ANYTHING": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_PLAYER_TARGETTING_ENTITY": {
+   "ok": true,
+   "args": "0, player, false",
+   "result": "boolean"
+  },
+  "IS_PLAYER_TELEPORT_ACTIVE": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_PLAYER_WANTED_LEVEL_GREATER": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "IS_POINT_IN_ANGLED_AREA": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), 20.0, false, false",
+   "result": "boolean"
+  },
+  "IS_POINT_IN_VOLUME": {
+   "ok": true,
+   "args": "0, vec3(-2349.607, -5528.467, 6.994)",
+   "result": "boolean"
+  },
+  "IS_POSITION_OCCUPIED": {
+   "skipped": true
+  },
+  "IS_PROJECTILE_IN_AREA": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), false",
+   "result": "boolean"
+  },
+  "IS_PROJECTILE_TYPE_IN_AREA": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), vec3(-2349.607, -5528.467, 6.994), 0, false",
+   "result": "boolean"
+  },
+  "IS_PROJECTILE_TYPE_WITHIN_DISTANCE": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), 0, 20.0, false",
+   "result": "boolean"
+  },
+  "IS_RADIO_RETUNING": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_SCREEN_FADED_IN": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_SCREEN_FADED_OUT": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_SCREEN_FADING_IN": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_SCREEN_FADING_OUT": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_SCRIPTED_CONVERSATION_LOADED": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_SCRIPTED_CONVERSATION_PLAYING": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_SCRIPTED_SPEECH_PLAYING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "IS_SPHERE_VISIBLE": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), 1.0",
+   "result": "boolean"
+  },
+  "IS_THIS_MODEL_A_BOAT": {
+   "ok": true,
+   "args": "356890461",
+   "result": "boolean"
+  },
+  "IS_THIS_MODEL_A_TRAIN": {
+   "ok": true,
+   "args": "356890461",
+   "result": "boolean"
+  },
+  "IS_THREAD_ACTIVE": {
+   "ok": true,
+   "args": "0, false",
+   "result": "boolean"
+  },
+  "IS_THREAD_EXIT_REQUESTED": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_TRACKED_POINT_VISIBLE": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_VALID_INTERIOR": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_VEHICLE_DOOR_FULLY_OPEN": {
+   "ok": true,
+   "args": "vehicle, 0",
+   "result": "boolean"
+  },
+  "IS_VEHICLE_DRIVEABLE": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "boolean"
+  },
+  "IS_VEHICLE_IN_BURNOUT": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "boolean"
+  },
+  "IS_VEHICLE_MODEL": {
+   "ok": true,
+   "args": "vehicle, 356890461",
+   "result": "boolean"
+  },
+  "IS_VEHICLE_NODE_ID_VALID": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "IS_VEHICLE_ON_ALL_WHEELS": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "boolean"
+  },
+  "IS_VEHICLE_SEAT_FREE": {
+   "ok": true,
+   "args": "vehicle, 0",
+   "result": "boolean"
+  },
+  "IS_VEHICLE_STOPPED": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "boolean"
+  },
+  "IS_VEHICLE_STUCK_TIMER_UP": {
+   "ok": true,
+   "args": "vehicle, 0, 0",
+   "result": "boolean"
+  },
+  "IS_VEHICLE_WINDOW_INTACT": {
+   "ok": true,
+   "args": "vehicle, 0",
+   "result": "boolean"
+  },
+  "IS_WAYPOINT_ACTIVE": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "IS_WAYPOINT_PLAYBACK_GOING_ON_FOR_PED": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "IS_WEAPON_A_GUN": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "IS_WEAPON_MELEE_WEAPON": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "IS_WEAPON_PISTOL": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "IS_WEAPON_REVOLVER": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "IS_WEAPON_RIFLE": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "IS_WEAPON_SHOTGUN": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "IS_WEAPON_VALID": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "LOAD_SCENE_START_SPHERE": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), 1.0, 0",
+   "result": "boolean"
+  },
+  "LOAD_SCENE_STOP": {
+   "ok": true,
+   "args": "",
+   "result": "none"
+  },
+  "NETWORK_GET_PLAYER_INDEX_FROM_PED": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "NETWORK_GET_THIS_SCRIPT_IS_NETWORK_SCRIPT": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "NETWORK_HAS_AGE_RESTRICTIONS": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "NETWORK_IS_HOST_OF_THIS_SCRIPT": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "NETWORK_IS_PLAYER_ACTIVE": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "NETWORK_IS_PLAYER_A_PARTICIPANT": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "NETWORK_IS_PLAYER_INDEX_VALID": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "PLAYER_PED_ID": {
+   "ok": true,
+   "args": "",
+   "result": "other"
+  },
+  "REQUEST_COLLISION_AT_COORD": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994)",
+   "result": "none"
+  },
+  "REQUEST_MODEL": {
+   "ok": true,
+   "args": "356890461",
+   "result": "none"
+  },
+  "SET_MODEL_AS_NO_LONGER_NEEDED": {
+   "ok": true,
+   "args": "356890461",
+   "result": "none"
+  },
+  "WAS_PED_KILLED_BY_STEALTH": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "WAS_PED_KILLED_BY_TAKEDOWN": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "WAS_PED_KNOCKED_OUT": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "WAS_PED_SKELETON_UPDATED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_0x6BB683FC651CCE47": {
+   "ok": true,
+   "args": "0",
+   "result": "integer"
+  },
+  "_0xCFF4391AEED220A9": {
+   "ok": true,
+   "args": "0",
+   "result": "integer"
+  },
+  "_ARE_ALL_AMBIENT_PED_RESERVATIONS_READY": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "_CAN_PED_HEAR_TARGET_PED": {
+   "ok": true,
+   "args": "player, ped",
+   "result": "boolean"
+  },
+  "_DOES_ITEM_HAVE_VALID_BASE": {
+   "ok": true,
+   "args": "18177",
+   "result": "boolean"
+  },
+  "_DOES_SCENARIO_GROUP_EXIST_HASH": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "_DOES_THREAD_OWN_THIS_ENTITY": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_GET_ACCURACY_AGAINST_LOCAL_PLAYER_MODIFIER": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "_GET_AMMO_RECOMMENDED_TYPE_FOR_WEAPON": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "integer"
+  },
+  "_GET_BEST_PED_WEAPON_IN_GROUP": {
+   "ok": true,
+   "args": "player, 2725352035, false, false",
+   "result": "integer"
+  },
+  "_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_GET_CARRIER_AS_HUMAN": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "_GET_CARRIER_AS_PED": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "_GET_COLLISION_INTENSITY": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "_GET_COLOR_FROM_NAME": {
+   "ok": true,
+   "args": "0",
+   "result": "other"
+  },
+  "_GET_CONSTRUCTED_DISCOVERED_CHARACTER_NAME": {
+   "ok": true,
+   "args": "0, false, false",
+   "result": "integer"
+  },
+  "_GET_CURRENT_NUMBER_OF_LOCAL_PHOTOS": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "_GET_CURRENT_PED_WEAPON_AMMO_TYPE": {
+   "ok": true,
+   "args": "player, ped",
+   "result": "integer"
+  },
+  "_GET_DEFAULT_UNARMED_WEAPON_HASH": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "_GET_ENTITIES_IN_VOLUME": {
+   "ok": true,
+   "args": "0, 0, 0",
+   "result": "integer"
+  },
+  "_GET_ENTITIES_NEAR_POINT": {
+   "ok": true,
+   "args": "vec3(-2349.607, -5528.467, 6.994), 20.0, 0, 0",
+   "result": "integer"
+  },
+  "_GET_ENTITY_ANIM_CURRENT_TIME": {
+   "ok": true,
+   "args": "player, 0, 0",
+   "result": "number"
+  },
+  "_GET_ENTITY_CAN_BE_DAMAGED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_GET_ENTITY_CARRYING_FLAG": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "_GET_ENTITY_FORWARD_VECTOR_YX": {
+   "ok": true,
+   "args": "player",
+   "result": "vec3"
+  },
+  "_GET_ENTITY_FROM_ITEM": {
+   "ok": true,
+   "args": "18177",
+   "result": "other"
+  },
+  "_GET_ENTITY_PROOFS": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "_GET_ENTITY_WORLD_POSITION_OF_DIMENSIONS": {
+   "ok": true,
+   "args": "player",
+   "result": "vec3"
+  },
+  "_GET_FIRST_ENTITY_PED_IS_CARRYING": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "_GET_FORCED_WEATHER": {
+   "ok": true,
+   "args": "",
+   "result": "other"
+  },
+  "_GET_GAME_TIMER_NON_SCALED_CLIPPED": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "_GET_HASH_OF_THREAD": {
+   "ok": true,
+   "args": "0",
+   "result": "integer"
+  },
+  "_GET_HAS_PLAYER_DISCOVERED_CHARACTER_NAME_SP": {
+   "ok": true,
+   "args": "0, 0, 0",
+   "result": "boolean"
+  },
+  "_GET_HEADING_OF_ENTITY_BONE": {
+   "ok": true,
+   "args": "player, 0, 0, 0",
+   "result": "vec3"
+  },
+  "_GET_HOLD_TO_REEL_SETTING_ENABLED": {
+   "ok": true,
+   "args": "",
+   "result": "boolean"
+  },
+  "_GET_IS_BIRD": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_GET_IS_PED_IN_DISPUTE_WITH_PED": {
+   "ok": true,
+   "args": "player, ped",
+   "result": "boolean"
+  },
+  "_GET_ITEM_INTERACTION_ENTITY_FROM_PED": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "nil"
+  },
+  "_GET_ITEM_TYPE": {
+   "ok": true,
+   "args": "18177",
+   "result": "integer"
+  },
+  "_GET_LAST_PLAYED_SPEECH_FOR_PED": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "_GET_NEXT_WEATHER_TYPE_HASH_NAME": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "_GET_NUMBER_OF_BULLETS_IMPACTED_ENTITY": {
+   "ok": true,
+   "args": "player, false, false",
+   "result": "integer"
+  },
+  "_GET_NUM_CARS_FROM_TRAIN_CONFIG": {
+   "ok": true,
+   "args": "0",
+   "result": "integer"
+  },
+  "_GET_NUM_FREE_SLOTS_IN_PED_POOL": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "_GET_NUM_RESERVED_AMBIENT_PEDS_DESIRED": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "_GET_NUM_RESERVED_AMBIENT_PEDS_READY": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "_GET_OBJECT_FROM_INDEXED_ITEM": {
+   "ok": true,
+   "args": "18177",
+   "result": "nil"
+  },
+  "_GET_OPTIMAL_CARRY_CONFIG": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "integer"
+  },
+  "_GET_PED_BLACKBOARD_BOOL": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "_GET_PED_BLACKBOARD_FLOAT": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "number"
+  },
+  "_GET_PED_BLACKBOARD_HASH": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "integer"
+  },
+  "_GET_PED_BRAWLING_STYLE": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "_GET_PED_COMBAT_ATTRIBUTE": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "_GET_PED_CURRENT_HELD_WEAPON": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "_GET_PED_DAMAGE_CLEANLINESS": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "_GET_PED_DEFENSIVE_VOLUME": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "integer"
+  },
+  "_GET_PED_DRUNKNESS": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "_GET_PED_FROM_INDEXED_ITEM": {
+   "ok": true,
+   "args": "18177",
+   "result": "other"
+  },
+  "_GET_PED_GRAPPLER": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "_GET_PED_GRAPPLE_STYLE": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "_GET_PED_HAS_INTERACTED_WITH_PLAYER": {
+   "ok": true,
+   "args": "player, 0, 0, 0",
+   "result": "boolean"
+  },
+  "_GET_PED_HAS_SIMPLE_PLAYER_MEMORY_CHANGED": {
+   "ok": true,
+   "args": "player, 0, 0",
+   "result": "boolean"
+  },
+  "_GET_PED_HEIGHT": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "_GET_PED_INTERACTION_PERSONALITY": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "_GET_PED_IN_TRANSPORT_SEAT": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "nil"
+  },
+  "_GET_PED_LAST_DROPPED_HAT": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "_GET_PED_MAX_STAMINA": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "_GET_PED_REGISTER_PROP": {
+   "ok": true,
+   "args": "player, 0, false",
+   "result": "nil"
+  },
+  "_GET_PED_SEEING_RANGE": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "_GET_PED_STAMINA": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "_GET_PERSCHAR_INDEX_FROM_PED_INDEX": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "_GET_PERSCHAR_MODEL_NAME": {
+   "ok": true,
+   "args": "356890461",
+   "result": "integer"
+  },
+  "_GET_PERSCHAR_OUTFIT": {
+   "ok": true,
+   "args": "0",
+   "result": "integer"
+  },
+  "_GET_PINNED_MAP_ENTITY": {
+   "ok": true,
+   "args": "0",
+   "result": "nil"
+  },
+  "_GET_PREV_WEATHER_TYPE_HASH_NAME": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "_GET_SCENARIO_POINT_TYPE_PED_IS_USING": {
+   "ok": true,
+   "args": "player",
+   "result": "integer"
+  },
+  "_GET_SCRIPT_TASK_ACTION_TIME": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "number"
+  },
+  "_GET_SECONDS_SINCE_BASE_YEAR": {
+   "ok": true,
+   "args": "",
+   "result": "integer"
+  },
+  "_GET_STAMINA_DEPLETION_MULTIPLIER": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "_GET_STAMINA_RECHARGE_MULTIPLIER": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "_GET_STATUS_OF_SAVEGAME_OPERATION": {
+   "ok": true,
+   "args": "0",
+   "result": "integer"
+  },
+  "_GET_TASK_COMBAT_READY_TO_SHOOT": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_GET_TOTAL_PED_DAMAGE_FROM_AI": {
+   "ok": true,
+   "args": "player",
+   "result": "number"
+  },
+  "_GET_TRAIN_CAR": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "nil"
+  },
+  "_GET_TRAIN_CARRIAGE_TRAILER_NUMBER": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "integer"
+  },
+  "_GET_TRAIN_MODEL_FROM_TRAIN_CONFIG_BY_CAR_INDEX": {
+   "ok": true,
+   "args": "356890461, 0",
+   "result": "integer"
+  },
+  "_GET_VEHICLE_FROM_INDEXED_ITEM": {
+   "ok": true,
+   "args": "18177",
+   "result": "nil"
+  },
+  "_GET_VOLUME_BOUNDS": {
+   "ok": true,
+   "args": "0",
+   "result": "vec3"
+  },
+  "_GET_WAYPOINT_COORDS": {
+   "ok": true,
+   "args": "",
+   "result": "vec3"
+  },
+  "_GET_WEAPON_OBJECT_FROM_PED": {
+   "ok": true,
+   "args": "player",
+   "result": "nil"
+  },
+  "_HAS_PED_BEEN_SHOVED_RECENTLY": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "_HAS_PED_EMOTIONAL_PRESET_LOADED": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "_HAS_PED_SHOT_RECENTLY": {
+   "ok": true,
+   "args": "player, 1.0",
+   "result": "boolean"
+  },
+  "_HAS_PROP_SET_LOADED_2": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "_HAS_TRAIN_LOADED": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "boolean"
+  },
+  "_IS_ANIMAL_SKINNED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_ANY_CONVERSATION_PLAYING": {
+   "ok": true,
+   "args": "false",
+   "result": "boolean"
+  },
+  "_IS_BLIP_ATTACHED_TO_ANY_ENTITY": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "_IS_CAM_DATA_DICT_LOADED": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "_IS_ENTITY_BEING_DAMAGED_BY_FIRE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_ENTITY_CONSUMED_BY_FIRE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_ENTITY_FROZEN": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_ENTITY_FULLY_LOOTED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_ENTITY_ON_TRAIN_TRACK": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_EXPLOSION_IN_VOLUME": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "boolean"
+  },
+  "_IS_INTERIOR_ENTITY_SET_VALID": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "boolean"
+  },
+  "_IS_MODEL_AN_OBJECT": {
+   "ok": true,
+   "args": "356890461",
+   "result": "boolean"
+  },
+  "_IS_PED_ARRESTING_ANY_PED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_PED_CLIMBING_LADDER": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_PED_COWERING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_PED_CURRENT_WEAPON_HOLSTERED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_PED_DRUNK": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_PED_INTIMIDATED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_PED_INVESTIGATING": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_PED_IN_ANY_CONVERSATION": {
+   "ok": true,
+   "args": "player, false",
+   "result": "boolean"
+  },
+  "_IS_PED_IN_NAVIGABLE_WATER": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_PED_IN_POINT": {
+   "ok": true,
+   "args": "player, vec3(-2349.607, -5528.467, 6.994), 1.0, false",
+   "result": "boolean"
+  },
+  "_IS_PED_LOOKING_AT_COORD": {
+   "ok": true,
+   "args": "player, vec3(-2349.607, -5528.467, 6.994), 1.0",
+   "result": "boolean"
+  },
+  "_IS_PED_ON_TRANSPORT_ENTITY": {
+   "ok": true,
+   "args": "player, ped",
+   "result": "boolean"
+  },
+  "_IS_PED_USING_ACTION_MODE_2": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_PED_VISIBILITY_TRACKED": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_PERSISTENT_CHARACTER_DEAD": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_PLAYER_FREE_FOCUSING": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "_IS_SCENARIO_BLOCKING_AREA_VALID": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "_IS_SCRIPTED_CONVERSATION_CREATED": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "_IS_SCRIPTED_CONVERSION_ONGOING": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "_IS_TEXTURE_IN_DICT": {
+   "ok": true,
+   "args": "0, 0",
+   "result": "boolean"
+  },
+  "_IS_TRACKED_ENTITY_VISIBLE": {
+   "ok": true,
+   "args": "player",
+   "result": "boolean"
+  },
+  "_IS_TRANSPORT_SEAT_OCCUPIED": {
+   "ok": true,
+   "args": "player, 0",
+   "result": "boolean"
+  },
+  "_IS_VEHICLE_BROUGHT_TO_HALT": {
+   "ok": true,
+   "args": "vehicle",
+   "result": "boolean"
+  },
+  "_IS_VEHICLE_DOOR_BROKEN": {
+   "ok": true,
+   "args": "vehicle, 0",
+   "result": "boolean"
+  },
+  "_IS_VOLUME_LOCK_REQUEST_VALID_2": {
+   "ok": true,
+   "args": "0",
+   "result": "boolean"
+  },
+  "_IS_WEAPON_BINOCULARS": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "_IS_WEAPON_KIT": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "_IS_WEAPON_KIT_2": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "_IS_WEAPON_KNIFE": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "_IS_WEAPON_ONE_HANDED": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "_IS_WEAPON_SILENT": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "_IS_WEAPON_SNIPER": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "_IS_WEAPON_THROWABLE": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  },
+  "_IS_WEAPON_TWO_HANDED": {
+   "ok": true,
+   "args": "2725352035",
+   "result": "boolean"
+  }
+ }
+}
