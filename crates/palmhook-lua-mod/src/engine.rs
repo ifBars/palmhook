@@ -4,6 +4,7 @@
 //! it without either.
 
 use std::{
+    cell::RefCell,
     collections::BTreeSet,
     io::Write,
     path::{Path, PathBuf},
@@ -12,7 +13,7 @@ use std::{
 };
 
 use lua_host::{
-    LuaSource, MenuFrame, MenuInput, ModBundle, read_folder,
+    LuaSource, MenuInput, ModBundle, read_folder,
     sandbox::{self, Budget},
 };
 use mlua::{ChunkMode, Function, Lua, MultiValue, Table, Value};
@@ -24,7 +25,7 @@ use serde_json::json;
 
 use crate::{
     api::{self, HostInfo, Shared},
-    overlay::{self, TextItem},
+    overlay::{self, Item, UiFonts},
     receipt::Receipt,
 };
 
@@ -32,9 +33,8 @@ use crate::{
 pub(crate) const LAYER: u32 = 0;
 /// Errors logged per mod before the log goes quiet about that mod.
 const MAX_LOGGED_ERRORS: u64 = 20;
-/// Where a `vi.show_menu` menu is drawn.
-const MENU_X: i32 = 40;
-const MENU_Y: i32 = 220;
+/// The display size assumed until the runtime reports one.
+const DEFAULT_DISPLAY: (u32, u32) = (1920, 1080);
 
 const VK_BACK: u8 = 0x08;
 const VK_RETURN: u8 = 0x0D;
@@ -102,6 +102,9 @@ pub(crate) struct Config {
     pub menu_key: u8,
     pub keys: Rc<dyn Fn(u8) -> bool>,
     pub receipt: Option<Box<dyn Write>>,
+    /// The folder the TrueType fonts are read from; `None`: the mod menu's
+    /// (`VI_MOD_MENU_FONTS`, else the Windows font folder).
+    pub fonts: Option<PathBuf>,
 }
 
 impl Config {
@@ -124,6 +127,7 @@ impl Config {
             menu_key: keys::F7,
             keys: Rc::new(keys::is_down),
             receipt: None,
+            fonts: None,
         }
     }
 
@@ -271,7 +275,8 @@ fn describe(error: &mlua::Error) -> String {
 
 #[derive(Default)]
 struct OverlayState {
-    shown: Vec<TextItem>,
+    shown: Vec<Item>,
+    display: (u32, u32),
     visible: bool,
     last: Option<Instant>,
 }
@@ -286,6 +291,7 @@ pub(crate) struct Engine {
     last_scan: Instant,
     last_stats: Instant,
     overlay: OverlayState,
+    fonts: Rc<RefCell<UiFonts>>,
     captured: BTreeSet<u8>,
     /// Menu keys held on the last tick: toggle, back, select, up, down.
     menu_keys: [bool; 5],
@@ -295,6 +301,7 @@ pub(crate) struct Engine {
 impl Engine {
     pub(crate) fn new(mut config: Config) -> Self {
         let receipt = Receipt::new(config.receipt.take());
+        let fonts = Rc::new(RefCell::new(UiFonts::new(config.fonts.clone())));
         Self {
             config,
             receipt,
@@ -305,6 +312,7 @@ impl Engine {
             last_scan: Instant::now(),
             last_stats: Instant::now(),
             overlay: OverlayState::default(),
+            fonts,
             captured: BTreeSet::new(),
             menu_keys: [false; 5],
             sequence: 0,
@@ -515,6 +523,7 @@ impl Engine {
                 self.host.clone(),
                 Rc::clone(&self.supported),
                 Rc::clone(&self.config.keys),
+                Rc::clone(&self.fonts),
             )
             .with_data(crate::storage::data_dir(&self.config.dir, &script.id)),
         );
@@ -633,8 +642,7 @@ impl Engine {
         let menu_open = self.mods().any(|loaded| loaded.had_menu);
         let input = self.menu_input(menu_open);
         let display = host.display_size();
-        let mut texts = Vec::new();
-        let mut menus: Vec<MenuFrame> = Vec::new();
+        let mut items = Vec::new();
         let mut capture = BTreeSet::new();
         if menu_open {
             capture.extend([VK_BACK, VK_RETURN, VK_UP, VK_DOWN]);
@@ -661,11 +669,9 @@ impl Engine {
             match result {
                 Ok(()) => {
                     loaded.consecutive = 0;
-                    texts.append(&mut shared.texts.borrow_mut());
+                    items.append(&mut shared.draws.borrow_mut());
                     capture.append(&mut shared.capture.borrow_mut());
-                    let menu = shared.menu.borrow_mut().take();
-                    loaded.had_menu = menu.is_some();
-                    menus.extend(menu);
+                    loaded.had_menu = shared.menu.borrow_mut().take().is_some();
                 }
                 Err(error) => {
                     loaded.had_menu = false;
@@ -675,7 +681,14 @@ impl Engine {
         }
         self.sources = sources;
 
-        self.draw(texts, &menus, host);
+        self.draw(items, display.unwrap_or(DEFAULT_DISPLAY), host);
+        if let Some(error) = self.fonts.borrow_mut().unreported_error() {
+            host.log(
+                LogLevel::Error,
+                &format!("fonts not loaded ({error}); labels use the 8x8 bitmap font"),
+            );
+            self.receipt.event("fonts", json!({ "error": error }));
+        }
         if capture != self.captured && self.host.input_capture {
             host.capture_input(&capture.iter().copied().collect::<Vec<_>>());
             self.captured = capture;
@@ -728,38 +741,14 @@ impl Engine {
         }
     }
 
-    /// Put this frame's text on the overlay, if it differs from what is up.
-    fn draw(&mut self, mut items: Vec<TextItem>, menus: &[MenuFrame], host: &dyn HostPort) {
+    /// Put this frame's drawing on the overlay, if it differs from what is up.
+    fn draw(&mut self, items: Vec<Item>, display: (u32, u32), host: &dyn HostPort) {
         if !self.host.overlay {
             return;
         }
-        let mut y = MENU_Y;
-        for menu in menus {
-            let white = [255, 255, 255, 255];
-            items.push(TextItem::new(
-                MENU_X,
-                y,
-                &format!("[ {} ]", menu.title),
-                white,
-            ));
-            y += overlay::LINE_HEIGHT;
-            for (row, label) in menu.rows.iter().enumerate() {
-                let (cursor, colour) = if row == menu.selected {
-                    ('>', [255, 220, 96, 255])
-                } else {
-                    (' ', white)
-                };
-                items.push(TextItem::new(
-                    MENU_X,
-                    y,
-                    &format!("{cursor} {label}"),
-                    colour,
-                ));
-                y += overlay::LINE_HEIGHT;
-            }
-            y += overlay::LINE_HEIGHT / 2;
-        }
-        if items == self.overlay.shown {
+        // A menu's place follows the display size.
+        let has_menu = items.iter().any(|item| matches!(item, Item::Menu(_)));
+        if items == self.overlay.shown && (!has_menu || display == self.overlay.display) {
             return;
         }
         // Each change uploads a picture; changing text waits its turn.
@@ -770,7 +759,8 @@ impl Engine {
         {
             return;
         }
-        match overlay::compose(&items) {
+        let composed = overlay::compose(&items, display, &mut self.fonts.borrow_mut());
+        match composed {
             Some((picture, x, y)) => {
                 self.overlay.visible = host.show(LAYER, &picture, x, y);
             }
@@ -783,6 +773,7 @@ impl Engine {
         }
         self.overlay.last = Some(Instant::now());
         self.overlay.shown = items;
+        self.overlay.display = display;
     }
 
     fn write_stats(&mut self, event: &str) {

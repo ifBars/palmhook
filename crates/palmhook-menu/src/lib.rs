@@ -22,7 +22,7 @@ pub mod input;
 pub mod menu;
 pub mod render;
 pub mod testkit;
-pub mod text;
+pub use palmhook_ui::text;
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};

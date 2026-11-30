@@ -570,6 +570,7 @@ dependencies = [
  "mlua",
  "palmhook",
  "palmhook-lua",
+ "palmhook-ui",
  "serde_json",
  "zip",
 ]
@@ -579,8 +580,8 @@ name = "palmhook-menu"
 version = "0.1.1"
 dependencies = [
  "palmhook",
+ "palmhook-ui",
  "serde_json",
- "skrifa",
  "tiny-skia",
  "windows-sys 0.61.2",
 ]
@@ -603,6 +604,14 @@ dependencies = [
  "sha2",
  "ureq",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "palmhook-ui"
+version = "0.1.1"
+dependencies = [
+ "skrifa",
+ "tiny-skia",
 ]
 
 [[package]]

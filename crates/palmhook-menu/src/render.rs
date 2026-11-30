@@ -8,10 +8,8 @@
 // Drawing helpers take a position, a size and a style.
 #![allow(clippy::too_many_arguments)]
 
-use tiny_skia::{
-    Color, FillRule, GradientStop, LinearGradient, Paint, PathBuilder, Pixmap, Point, Rect,
-    SpreadMode, Stroke, Transform,
-};
+use palmhook_ui::paint::{Canvas, keycap, palette};
+use tiny_skia::{Color, GradientStop, Pixmap, Transform};
 
 use crate::menu::{Kind, View};
 use crate::text::{Face, Fonts};
@@ -28,28 +26,6 @@ pub struct Rendered {
     pub pixmap: Pixmap,
     pub x: i32,
     pub y: i32,
-}
-
-mod palette {
-    use tiny_skia::Color;
-
-    pub fn white(a: f32) -> Color {
-        Color::from_rgba(1.0, 1.0, 1.0, a).unwrap()
-    }
-    /// Text on the selected row.
-    pub fn ink() -> Color {
-        Color::from_rgba8(38, 22, 44, 255)
-    }
-    /// Toggle and slider fill.
-    pub fn pink() -> Color {
-        Color::from_rgba8(240, 112, 172, 255)
-    }
-    pub fn panel_top() -> Color {
-        Color::from_rgba8(58, 28, 66, 236)
-    }
-    pub fn panel_bottom() -> Color {
-        Color::from_rgba8(104, 50, 100, 230)
-    }
 }
 
 /// Lengths at 1080 lines.
@@ -70,158 +46,6 @@ mod metric {
     pub const ROW_PX: f32 = 20.0;
     pub const FOOT_H: f32 = 34.0;
     pub const RADIUS: f32 = 6.0;
-}
-
-struct Canvas<'a> {
-    pixmap: &'a mut Pixmap,
-    s: f32,
-}
-
-impl Canvas<'_> {
-    fn fill_rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: Color) {
-        if let Some(rect) = Rect::from_xywh(x, y, w.max(0.0), h.max(0.0)) {
-            let mut paint = Paint::default();
-            paint.set_color(color);
-            self.pixmap
-                .fill_rect(rect, &paint, Transform::identity(), None);
-        }
-    }
-
-    fn rounded(&self, x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tiny_skia::Path> {
-        let r = r.min(w / 2.0).min(h / 2.0);
-        let mut pb = PathBuilder::new();
-        pb.move_to(x + r, y);
-        pb.line_to(x + w - r, y);
-        pb.quad_to(x + w, y, x + w, y + r);
-        pb.line_to(x + w, y + h - r);
-        pb.quad_to(x + w, y + h, x + w - r, y + h);
-        pb.line_to(x + r, y + h);
-        pb.quad_to(x, y + h, x, y + h - r);
-        pb.line_to(x, y + r);
-        pb.quad_to(x, y, x + r, y);
-        pb.close();
-        pb.finish()
-    }
-
-    fn fill_rounded(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, color: Color) {
-        if let Some(path) = self.rounded(x, y, w, h, r) {
-            let mut paint = Paint::default();
-            paint.set_color(color);
-            paint.anti_alias = true;
-            self.pixmap.fill_path(
-                &path,
-                &paint,
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
-        }
-    }
-
-    fn stroke_rounded(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, width: f32, color: Color) {
-        if let Some(path) = self.rounded(x, y, w, h, r) {
-            let mut paint = Paint::default();
-            paint.set_color(color);
-            paint.anti_alias = true;
-            let stroke = Stroke {
-                width,
-                ..Stroke::default()
-            };
-            self.pixmap
-                .stroke_path(&path, &paint, &stroke, Transform::identity(), None);
-        }
-    }
-
-    fn gradient_rounded(
-        &mut self,
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
-        r: f32,
-        stops: Vec<GradientStop>,
-        vertical: bool,
-    ) {
-        let (start, end) = if vertical {
-            (Point::from_xy(x, y), Point::from_xy(x, y + h))
-        } else {
-            (Point::from_xy(x, y), Point::from_xy(x + w, y))
-        };
-        let Some(shader) =
-            LinearGradient::new(start, end, stops, SpreadMode::Pad, Transform::identity())
-        else {
-            return;
-        };
-        if let Some(path) = self.rounded(x, y, w, h, r) {
-            let paint = Paint {
-                shader,
-                anti_alias: true,
-                ..Paint::default()
-            };
-            self.pixmap.fill_path(
-                &path,
-                &paint,
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
-        }
-    }
-
-    fn circle(&mut self, cx: f32, cy: f32, r: f32, color: Color) {
-        if let Some(path) = PathBuilder::from_circle(cx, cy, r) {
-            let mut paint = Paint::default();
-            paint.set_color(color);
-            paint.anti_alias = true;
-            self.pixmap.fill_path(
-                &path,
-                &paint,
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
-        }
-    }
-
-    /// A chevron pointing left (`dir` -1), right (1), up (-2) or down (2).
-    fn chevron(&mut self, cx: f32, cy: f32, size: f32, dir: i8, color: Color) {
-        let h = size / 2.0;
-        let q = size / 4.0;
-        let mut pb = PathBuilder::new();
-        match dir {
-            -1 => {
-                pb.move_to(cx + q, cy - h);
-                pb.line_to(cx - q, cy);
-                pb.line_to(cx + q, cy + h);
-            }
-            1 => {
-                pb.move_to(cx - q, cy - h);
-                pb.line_to(cx + q, cy);
-                pb.line_to(cx - q, cy + h);
-            }
-            -2 => {
-                pb.move_to(cx - h, cy + q);
-                pb.line_to(cx, cy - q);
-                pb.line_to(cx + h, cy + q);
-            }
-            _ => {
-                pb.move_to(cx - h, cy - q);
-                pb.line_to(cx, cy + q);
-                pb.line_to(cx + h, cy - q);
-            }
-        }
-        if let Some(path) = pb.finish() {
-            let mut paint = Paint::default();
-            paint.set_color(color);
-            paint.anti_alias = true;
-            let stroke = Stroke {
-                width: 1.8 * self.s,
-                ..Stroke::default()
-            };
-            self.pixmap
-                .stroke_path(&path, &paint, &stroke, Transform::identity(), None);
-        }
-    }
 }
 
 /// Words of `text` in lines no wider than `width`.
@@ -710,27 +534,6 @@ fn render_list_first(
         x: (MARGIN_X * s) as i32,
         y: (MARGIN_Y * s) as i32,
     })
-}
-
-/// A white key cap with `key` in it at `x, y`, `h` tall; returns its width.
-fn keycap(c: &mut Canvas, face: &mut Face, key: &str, x: f32, y: f32, h: f32, filled: bool) -> f32 {
-    let s = c.s;
-    let px = 14.0 * s;
-    let w = face.width(key, px, 0.0) + 12.0 * s;
-    let kh = h.min(22.0 * s);
-    let ky = y + (h - kh) / 2.0;
-    c.fill_rounded(x, ky, w, kh, 4.0 * s, palette::white(1.0));
-    let _ = filled;
-    face.draw_centred_caps(
-        c.pixmap,
-        key,
-        x + 6.0 * s,
-        ky + kh / 2.0,
-        px,
-        0.0,
-        palette::ink(),
-    );
-    w
 }
 
 /// The right-hand part of a row, right-aligned at `right`.

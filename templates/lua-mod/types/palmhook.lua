@@ -146,6 +146,20 @@ function require(name) end
 ---@field verified_natives integer Natives whose wrapper verified on this build.
 ---@field capabilities { overlay: boolean, input_capture: boolean, display_size: boolean }
 
+---Options for `vi.draw_label` and `vi.measure_text`.
+---@class palmhook.text_options
+---@field size? number Pixel height, 6 to 160. Default 22.
+---@field font? "display"|"body"|"strong" `display` is Bahnschrift condensed bold, the game's heading face; `body` is Segoe UI; `strong` is Segoe UI semibold. Default `body`.
+---@field color? integer `0xRRGGBBAA`. Default white.
+---@field align? "left"|"center"|"right" Where `x` is: the text's left edge, centre or right edge. Default `left`.
+---@field shadow? boolean A soft dark offset for legibility over the world.
+---@field tracking? number Extra pixels between letters.
+
+---Options for `vi.draw_keycap`.
+---@class palmhook.keycap_options
+---@field size? number The cap's height in pixels, 6 to 160. Default 22.
+---@field filled? boolean A white cap with dark text (default), or an outline with white text.
+
 ---@class palmhook.timer
 
 ---Every native is present only when the runtime verified its wrapper on
@@ -230,11 +244,50 @@ function vi.capture_keys(...) end
 ---@return boolean
 function vi.draw_text(x, y, text, color) end
 
----Show a menu for this tick.
+---Show a menu for this tick, in the mod menu's style at the top right.
 ---@param title string
 ---@param selected integer The selected row, from 1.
 ---@param rows string[] 1 to 12 rows.
 function vi.show_menu(title, selected, rows) end
+
+---Fill a rectangle for this tick, in display pixels. With `color_bottom`,
+---a vertical gradient from `color` to it. Returns whether the runtime draws
+---overlays.
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param color integer `0xRRGGBBAA`.
+---@param color_bottom? integer `0xRRGGBBAA` at the bottom edge.
+---@param radius? number Corner radius in pixels.
+---@return boolean
+function vi.draw_rect(x, y, w, h, color, color_bottom, radius) end
+
+---Draw a line of text for this tick with the game-style fonts. `y` is the
+---top of its line box (`vi.measure_text` gives the height), with the
+---capitals in its middle. Returns the drawn width.
+---@param x number
+---@param y number
+---@param text string At most 200 printable characters.
+---@param opts? palmhook.text_options
+---@return number width
+function vi.draw_label(x, y, text, opts) end
+
+---The width and line box height `vi.draw_label` would use.
+---@param text string
+---@param opts? palmhook.text_options
+---@return number width
+---@return number height
+function vi.measure_text(text, opts) end
+
+---Draw a key prompt cap, such as the `E` of "[E] Cuff", with its top left
+---corner at `x, y`. Returns its width.
+---@param x number
+---@param y number
+---@param key_label string
+---@param opts? palmhook.keycap_options
+---@return number width
+function vi.draw_keycap(x, y, key_label, opts) end
 
 ---A native's Lua signature, such as `GET_ENTITY_COORDS(entity) -> position`.
 ---@param name string

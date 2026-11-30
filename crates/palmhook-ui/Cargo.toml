@@ -1,0 +1,13 @@
+[package]
+name = "palmhook-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Text and drawing in the game's interface style, shared by Palmhook's mod menu and Lua host"
+
+[dependencies]
+skrifa = "0.44"
+tiny-skia = "0.11"

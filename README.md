@@ -88,6 +88,7 @@ Start with [Your first mod](docs/first-mod.md), which builds [`templates/hello-m
 | `crates/palmhook-host` | The runtime-neutral mod host that runtimes link: hook, mod loader, overlay and input state |
 | `crates/palmhook-overlay-d3d12` | Draws mod pictures onto a D3D12 back buffer |
 | `crates/palmhook-menu` | The mod menu (`palmhook_menu.dll`) |
+| `crates/palmhook-ui` | Text and drawing in the game's style, shared by the mod menu and the Lua host |
 | `crates/palmhook-lua` | Loads Lua packages and provides the terminal preview |
 | `crates/palmhook-lua-mod` | Runs Lua packages in game (`palmhook_lua.dll`) |
 | `templates/hello-mod` | The smallest useful mod |

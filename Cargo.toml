@@ -11,6 +11,7 @@ members = [
     "crates/palmhook-host",
     "crates/palmhook-overlay-d3d12",
     "crates/palmhook-menu",
+    "crates/palmhook-ui",
     "crates/palmhook-lua",
     "crates/palmhook-lua-mod",
     "crates/palmhook-setup",

@@ -22,7 +22,9 @@ use palmhook::{
     ValueKind, Vector3, WorldPosition, joaat, xbox_1_0_2_1,
 };
 
-use crate::overlay::{self, TextItem};
+use crate::overlay::{
+    self, Align, Fill, Font, Item, Keycap, Label, Style, TextItem, UiFonts, Writer,
+};
 
 /// Registry slot holding the tick's native caller.
 pub(crate) const CALL_KEY: &str = "palmhook.call";
@@ -32,6 +34,10 @@ pub(crate) const MAX_LOG_LINES: usize = 64;
 pub(crate) const MAX_LOG_BYTES: usize = 1024;
 /// `vi.draw_text` calls per tick.
 pub(crate) const MAX_TEXTS: usize = 64;
+/// `vi.draw_rect` calls per tick.
+pub(crate) const MAX_RECTS: usize = 128;
+/// `vi.draw_label` and `vi.draw_keycap` calls per tick, together.
+pub(crate) const MAX_LABELS: usize = 96;
 /// Native calls per tick.
 pub(crate) const MAX_NATIVE_CALLS: u32 = 10_000;
 
@@ -57,7 +63,12 @@ pub(crate) struct Shared {
     pub supported: Rc<[bool]>,
     pub keys: Rc<dyn Fn(u8) -> bool>,
     pub logs: RefCell<Vec<String>>,
-    pub texts: RefCell<Vec<TextItem>>,
+    /// What the mod drew this tick, in call order.
+    pub draws: RefCell<Vec<Item>>,
+    /// The tick's `draw_text`, `draw_rect` and label or key cap calls.
+    pub counts: Cell<[usize; 3]>,
+    /// The TrueType fonts, shared by every mod.
+    pub fonts: Rc<RefCell<UiFonts>>,
     pub menu: RefCell<Option<MenuFrame>>,
     pub capture: RefCell<BTreeSet<u8>>,
     /// Keys the mod asked about with `vi.key_pressed`: (last tick, this tick).
@@ -79,6 +90,7 @@ impl Shared {
         host: HostInfo,
         supported: Rc<[bool]>,
         keys: Rc<dyn Fn(u8) -> bool>,
+        fonts: Rc<RefCell<UiFonts>>,
     ) -> Self {
         Self {
             id,
@@ -87,7 +99,9 @@ impl Shared {
             supported,
             keys,
             logs: RefCell::default(),
-            texts: RefCell::default(),
+            draws: RefCell::default(),
+            counts: Cell::new([0; 3]),
+            fonts,
             menu: RefCell::default(),
             capture: RefCell::default(),
             watched: RefCell::default(),
@@ -110,7 +124,8 @@ impl Shared {
     /// Start a tick: forget the last tick's output and sample watched keys.
     pub(crate) fn begin_tick(&self, game_timer: u32, display: Option<(u32, u32)>) {
         self.logs.borrow_mut().clear();
-        self.texts.borrow_mut().clear();
+        self.draws.borrow_mut().clear();
+        self.counts.set([0; 3]);
         self.menu.borrow_mut().take();
         self.capture.borrow_mut().clear();
         self.game_timer.set(game_timer);
@@ -119,6 +134,20 @@ impl Shared {
         for (&key, state) in self.watched.borrow_mut().iter_mut() {
             *state = (state.1, (self.keys)(key));
         }
+    }
+
+    /// Count one drawing call of a kind (0 text, 1 rect, 2 label or key
+    /// cap) against its per-tick budget.
+    fn spend(&self, kind: usize, limit: usize, what: &str) -> mlua::Result<()> {
+        let mut counts = self.counts.get();
+        if counts[kind] >= limit {
+            return Err(Error::runtime(format!(
+                "{what} budget exceeded ({limit} per tick)"
+            )));
+        }
+        counts[kind] += 1;
+        self.counts.set(counts);
+        Ok(())
     }
 
     /// A native a mod can see: supported here, or a state-changing one while
@@ -473,6 +502,132 @@ fn native_function(lua: &Lua, index: usize) -> mlua::Result<Function> {
     lua.create_function(move |lua, values: MultiValue| dispatch(lua, index, values))
 }
 
+fn colour(value: &Value) -> mlua::Result<u32> {
+    bits32(value).ok_or_else(|| {
+        Error::runtime("the colour is a number such as 0xFFFFFFFF (red, green, blue, alpha)")
+    })
+}
+
+/// A drawing coordinate or length: finite, within the overlay's square.
+fn position(value: f64) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.0, f64::from(overlay::MAX_POSITION)) as f32
+    } else {
+        0.0
+    }
+}
+
+/// The options table of a drawing call, or none.
+fn options(value: Option<Value>, call: &str) -> mlua::Result<Option<Table>> {
+    match value {
+        None | Some(Value::Nil) => Ok(None),
+        Some(Value::Table(table)) => Ok(Some(table)),
+        Some(other) => Err(Error::runtime(format!(
+            "{call} options are a table, got {}",
+            other.type_name()
+        ))),
+    }
+}
+
+/// A label or key cap size in pixels.
+fn text_size(options: Option<&Table>) -> mlua::Result<f32> {
+    let Some(options) = options else {
+        return Ok(overlay::DEFAULT_SIZE);
+    };
+    match options.get::<Value>("size")? {
+        Value::Nil => Ok(overlay::DEFAULT_SIZE),
+        value => number(&value)
+            .map(|size| size as f32)
+            .filter(|size| (overlay::MIN_SIZE..=overlay::MAX_SIZE).contains(size))
+            .ok_or_else(|| {
+                Error::runtime(format!(
+                    "size is {} to {} pixels",
+                    overlay::MIN_SIZE,
+                    overlay::MAX_SIZE
+                ))
+            }),
+    }
+}
+
+/// Label or key cap text: printable and not too long.
+fn label_text(text: &mlua::String) -> mlua::Result<String> {
+    let bad = || {
+        Error::runtime(format!(
+            "label text is at most {} printable characters",
+            overlay::MAX_LABEL_CHARS
+        ))
+    };
+    let text = text.to_str().map_err(|_| bad())?;
+    if text.chars().count() > overlay::MAX_LABEL_CHARS || text.chars().any(char::is_control) {
+        return Err(bad());
+    }
+    Ok(text.to_owned())
+}
+
+/// A label's style from its options.
+fn text_style(options: Option<&Table>) -> mlua::Result<Style> {
+    let mut style = Style {
+        size: text_size(options)?,
+        ..Style::default()
+    };
+    let Some(options) = options else {
+        return Ok(style);
+    };
+    let word = |key: &str| -> mlua::Result<Option<String>> {
+        match options.get::<Value>(key)? {
+            Value::Nil => Ok(None),
+            Value::String(word) => Ok(Some(word.to_string_lossy())),
+            other => Err(Error::runtime(format!(
+                "{key} is a string, got {}",
+                other.type_name()
+            ))),
+        }
+    };
+    if let Some(font) = word("font")? {
+        style.font = match font.as_str() {
+            "display" => Font::Display,
+            "body" => Font::Body,
+            "strong" => Font::Strong,
+            _ => {
+                return Err(Error::runtime(format!(
+                    "font is \"display\", \"body\" or \"strong\", not {font:?}"
+                )));
+            }
+        };
+    }
+    if let Some(align) = word("align")? {
+        style.align = match align.as_str() {
+            "left" => Align::Left,
+            "center" | "centre" => Align::Center,
+            "right" => Align::Right,
+            _ => {
+                return Err(Error::runtime(format!(
+                    "align is \"left\", \"center\" or \"right\", not {align:?}"
+                )));
+            }
+        };
+    }
+    match options.get::<Value>("color")? {
+        Value::Nil => {}
+        value => style.color = colour(&value)?,
+    }
+    style.shadow = match options.get::<Value>("shadow")? {
+        Value::Nil => false,
+        Value::Boolean(shadow) => shadow,
+        _ => return Err(Error::runtime("shadow is true or false")),
+    };
+    match options.get::<Value>("tracking")? {
+        Value::Nil => {}
+        value => {
+            style.tracking = number(&value)
+                .filter(|tracking| tracking.is_finite())
+                .ok_or_else(|| Error::runtime("tracking is a number of pixels"))?
+                .clamp(-20.0, 40.0) as f32;
+        }
+    }
+    Ok(style)
+}
+
 fn key_code(value: &Value) -> mlua::Result<u8> {
     integer(value)
         .and_then(|key| u8::try_from(key).ok())
@@ -632,19 +787,14 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<(Table, Fu
                         )
                     })?,
                 };
-                let mut texts = state.texts.borrow_mut();
-                if texts.len() >= MAX_TEXTS {
-                    return Err(Error::runtime(format!(
-                        "draw_text budget exceeded ({MAX_TEXTS} per tick)"
-                    )));
-                }
+                state.spend(0, MAX_TEXTS, "draw_text")?;
                 let finite = |value: f64| if value.is_finite() { value as i32 } else { 0 };
-                texts.push(TextItem::new(
+                state.draws.borrow_mut().push(Item::Text(TextItem::new(
                     finite(x),
                     finite(y),
                     &text.to_string_lossy(),
                     overlay::rgba(color),
-                ));
+                )));
                 Ok(state.host.overlay)
             },
         )?,
@@ -658,9 +808,122 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<(Table, Fu
             if menu.is_some() {
                 return Err(Error::runtime("one menu per tick is allowed"));
             }
-            *menu = Some(MenuFrame::from_lua(title, selected, rows)?);
+            let frame = MenuFrame::from_lua(title, selected, rows)?;
+            state.draws.borrow_mut().push(Item::Menu(frame.clone()));
+            *menu = Some(frame);
             Ok(())
         })?,
+    )?;
+
+    // Styled drawing: rectangles, TrueType labels and key caps, in display
+    // pixels, drawn in call order with the rest of the tick's overlay.
+    let state = Rc::clone(shared);
+    vi.set(
+        "draw_rect",
+        lua.create_function(
+            move |_,
+                  (x, y, w, h, color, bottom, radius): (
+                f64,
+                f64,
+                f64,
+                f64,
+                Value,
+                Option<Value>,
+                Option<f64>,
+            )| {
+                let color = colour(&color)?;
+                let bottom = match bottom {
+                    None | Some(Value::Nil) => None,
+                    Some(value) => Some(colour(&value)?),
+                };
+                state.spend(1, MAX_RECTS, "draw_rect")?;
+                let (w, h) = (position(w), position(h));
+                if w > 0.0 && h > 0.0 {
+                    state.draws.borrow_mut().push(Item::Rect(Fill {
+                        x: position(x),
+                        y: position(y),
+                        w,
+                        h,
+                        color,
+                        bottom,
+                        radius: radius.map_or(0.0, position),
+                    }));
+                }
+                Ok(state.host.overlay)
+            },
+        )?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "draw_label",
+        lua.create_function(
+            move |_, (x, y, text, opts): (f64, f64, mlua::String, Option<Value>)| {
+                let text = label_text(&text)?;
+                let style = text_style(options(opts, "draw_label")?.as_ref())?;
+                state.spend(2, MAX_LABELS, "draw_label and draw_keycap")?;
+                let (width, _) =
+                    overlay::measure(&mut Writer(state.fonts.borrow_mut().get()), &text, &style);
+                let x = position(x);
+                let left = match style.align {
+                    Align::Left => x,
+                    Align::Center => x - width / 2.0,
+                    Align::Right => x - width,
+                };
+                state.draws.borrow_mut().push(Item::Label(Label {
+                    left,
+                    top: position(y),
+                    text,
+                    style,
+                    width,
+                }));
+                Ok(f64::from(width))
+            },
+        )?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "measure_text",
+        lua.create_function(move |_, (text, opts): (mlua::String, Option<Value>)| {
+            let text = label_text(&text)?;
+            let style = text_style(options(opts, "measure_text")?.as_ref())?;
+            let (width, height) =
+                overlay::measure(&mut Writer(state.fonts.borrow_mut().get()), &text, &style);
+            Ok((f64::from(width), f64::from(height)))
+        })?,
+    )?;
+
+    let state = Rc::clone(shared);
+    vi.set(
+        "draw_keycap",
+        lua.create_function(
+            move |_, (x, y, key, opts): (f64, f64, mlua::String, Option<Value>)| {
+                let text = label_text(&key)?;
+                let opts = options(opts, "draw_keycap")?;
+                let size = text_size(opts.as_ref())?;
+                let filled = match &opts {
+                    Some(opts) => match opts.get::<Value>("filled")? {
+                        Value::Nil => true,
+                        Value::Boolean(filled) => filled,
+                        _ => return Err(Error::runtime("filled is true or false")),
+                    },
+                    None => true,
+                };
+                state.spend(2, MAX_LABELS, "draw_label and draw_keycap")?;
+                let width =
+                    overlay::keycap_width(&mut Writer(state.fonts.borrow_mut().get()), &text, size);
+                state.draws.borrow_mut().push(Item::Keycap(Keycap {
+                    left: position(x),
+                    top: position(y),
+                    text,
+                    size,
+                    filled,
+                    width,
+                }));
+                Ok(f64::from(width))
+            },
+        )?,
     )?;
 
     vi.set(

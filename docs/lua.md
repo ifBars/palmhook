@@ -133,14 +133,56 @@ The site's native explorer shows each native's hash, wrapper layout and verifica
 | `vi.game_timer()` | Returns the current tick's 32-bit game timer. |
 | `vi.key_down(key)`, `vi.key_pressed(key)` | Read key state and press transitions. Use virtual-key codes or constants such as `vi.keys.F6`. |
 | `vi.capture_keys(...)` | Requests that the runtime consume these keys for the current tick, when the adapter supports input capture. |
-| `vi.draw_text(x, y, text, color)` | Draws text at pixel coordinates for the current tick. Color is optional and uses `0xRRGGBBAA`. |
+| `vi.draw_text(x, y, text, color)` | Draws text in the 8x8 bitmap font on a dark box at pixel coordinates for the current tick. Color is optional and uses `0xRRGGBBAA`. See [Drawing a HUD](#drawing-a-hud) for game-style text. |
 | `vi.display_size()` | Returns the display width and height in pixels when available. |
 | `vi.host`, `vi.mod` | Report runtime capabilities and the current mod's ID and version. |
 | `vi.joaat(text)` | Returns the case-insensitive 32-bit game hash. |
 
+## Drawing a HUD
+
+These calls draw in the mod menu's style: the game's condensed bold face for headings, Segoe UI for body text, and the same panels and key caps. Coordinates and sizes are display pixels; use `vi.display_size()` to place things and to scale them (`height / 1080` is a good scale). Everything a mod draws in a tick is shown in call order, so draw a panel before its text.
+
+| Call | Behavior |
+| --- | --- |
+| `vi.draw_rect(x, y, w, h, color[, color_bottom[, radius]])` | Fills a rectangle. With `color_bottom`, a vertical gradient from `color` to it. `radius` rounds the corners. Returns whether the runtime draws overlays. |
+| `vi.draw_label(x, y, text[, opts])` | Draws one line of text. `y` is the top of its line box, with the capitals in the middle. Returns the drawn width. |
+| `vi.measure_text(text[, opts])` | Returns the width and line box height `vi.draw_label` would use. Works outside a tick too, for example while the mod file loads. |
+| `vi.draw_keycap(x, y, key_label[, opts])` | Draws a key prompt cap, such as the `E` of "[E] Cuff", and returns its width. |
+
+Label options, all optional:
+
+- `size`: pixel height, 6 to 160. Default 22. The line box is 1.25 times as tall.
+- `font`: `"display"` (Bahnschrift condensed bold, the game's heading face; uppercase it yourself), `"body"` (Segoe UI, the default) or `"strong"` (Segoe UI semibold).
+- `color`: `0xRRGGBBAA`. Default white.
+- `align`: `"left"`, `"center"` or `"right"`. `x` is that edge or the centre.
+- `shadow`: `true` adds a soft dark offset, for text straight over the world.
+- `tracking`: extra pixels between letters.
+
+Key cap options are `size` (the cap's height, default 22) and `filled` (`true`, the default, is a white cap with dark text; `false` is an outline with white text).
+
+The menu's colours, as `0xRRGGBBAA`: white text, `0x26162CFF` ink on white, `0xF070ACFF` pink accents, and a panel from `0x3A1C42EC` at the top to `0x683264E6` at the bottom.
+
+```lua
+return function(vi)
+  local _, h = vi.display_size()
+  local s = (h or 1080) / 1080
+  vi.draw_rect(48 * s, 48 * s, 360 * s, 120 * s, 0x3A1C42EC, 0x683264E6, 6 * s)
+  vi.draw_label(76 * s, 70 * s, "ON PATROL", { font = "display", size = 38 * s })
+  vi.draw_label(76 * s, 118 * s, "Code 2", { font = "strong", size = 19 * s })
+  local x = 76 * s + vi.draw_keycap(76 * s, 200 * s, "E", { size = 28 * s }) + 10 * s
+  vi.draw_label(x, 199 * s, "CUFF", { font = "display", size = 24 * s, shadow = true })
+end
+```
+
+Limits per mod and tick: 128 rectangles, 96 labels and key caps together, and 64 `vi.draw_text` lines. Label text is at most 200 printable characters. Positions are clamped to 0 to 4000.
+
+The fonts come from the Windows font folder (or `VI_MOD_MENU_FONTS`, as for the mod menu) and are read once, on first use. Palmhook does not ship them. Without them, labels, key caps and the menu fall back to the bitmap font, and the log says so once.
+
+The host draws the whole tick into one picture the size of what was drawn and uploads it only when something changed, at most ten times a second. Composing a typical HUD (12 labels, 10 rectangles and 3 key caps in a 600 by 400 box) took about 0.6 ms in a release build on an i5-11600K, measured with the `compose_time` test. Keep changing values such as timers to a few updates a second.
+
 ## Menus
 
-Call `vi.show_menu(title, selected, rows)` once per tick to show a menu. Pass a one-based selection and 1 to 12 row labels. Titles and labels are printable UTF-8 up to 120 bytes. Omit the call to hide the menu. `vi.menu_input` is `nil` or one of `toggle`, `up`, `down`, `select` and `back`. In game, F7 toggles the menu by default. Use Up, Down, Enter and Backspace to navigate.
+Call `vi.show_menu(title, selected, rows)` once per tick to show a menu, drawn like the mod menu in the top right corner, with an item counter and key prompts. Menus from several mods stack downwards. Pass a one-based selection and 1 to 12 row labels. Titles and labels are printable UTF-8 up to 120 bytes. Omit the call to hide the menu. `vi.menu_input` is `nil` or one of `toggle`, `up`, `down`, `select` and `back`. In game, F7 toggles the menu by default. Use Up, Down, Enter and Backspace to navigate.
 
 ```lua
 local open, selected = false, 1

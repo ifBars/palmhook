@@ -15,6 +15,7 @@ mod api;
 #[cfg(test)]
 mod definitions;
 mod engine;
+mod menu;
 mod overlay;
 mod receipt;
 mod storage;

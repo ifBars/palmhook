@@ -24,7 +24,7 @@ impl MenuInput {
 }
 
 /// Immutable menu output for a host renderer. The selected row is zero-based.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MenuFrame {
     pub title: String,
     pub selected: usize,

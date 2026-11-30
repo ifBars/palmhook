@@ -27,7 +27,7 @@ use serde_json::Value as Json;
 use crate::{
     api,
     engine::{Config, Engine, HostPort, LAYER},
-    overlay::{self, TextItem},
+    overlay::{self, Item, TextItem, UiFonts},
 };
 
 // --- Stand-ins ---------------------------------------------------------
@@ -100,6 +100,8 @@ struct FakeHost {
     captures: RefCell<Vec<Vec<u8>>>,
     capabilities: u64,
     mutation: bool,
+    /// The display size it reports; 1920 x 1080 when not set.
+    display: Cell<Option<(u32, u32)>>,
 }
 
 impl FakeHost {
@@ -151,7 +153,7 @@ impl HostPort for FakeHost {
         NATIVES.len()
     }
     fn display_size(&self) -> Option<(u32, u32)> {
-        Some((1920, 1080))
+        Some(self.display.get().unwrap_or((1920, 1080)))
     }
     fn show(&self, layer: u32, picture: &Picture, x: i32, y: i32) -> bool {
         self.shows.borrow_mut().push((layer, picture.clone(), x, y));
@@ -1291,13 +1293,19 @@ fn a_changed_zip_is_reloaded() {
 
 // --- Overlay -----------------------------------------------------------------
 
+/// Bitmap text lines composed the way the engine does.
+fn texts(items: &[TextItem]) -> Option<(Picture, i32, i32)> {
+    let items: Vec<Item> = items.iter().cloned().map(Item::Text).collect();
+    overlay::compose(&items, (1920, 1080), &mut UiFonts::new(None))
+}
+
 #[test]
 fn text_is_composed_into_one_picture() {
     let items = [
         TextItem::new(100, 50, "AB", [255, 0, 0, 255]),
         TextItem::new(120, 90, "C\n", overlay::rgba(0x00FF0080)),
     ];
-    let (picture, x, y) = overlay::compose(&items).unwrap();
+    let (picture, x, y) = texts(&items).unwrap();
     // The first line is two characters wide: 2 * 16 + 8 = 40; the second is
     // one (the newline is dropped): 16 + 8 = 24, starting 20 further right.
     assert_eq!((x, y), (100, 50));
@@ -1321,7 +1329,7 @@ fn text_is_composed_into_one_picture() {
     assert!(row(4, 20, [255, 0, 0, 255]));
     assert!(!row(4, 20, [0, 128, 0, 128]));
     assert!(row(44, 60, [0, 128, 0, 128]));
-    assert!(overlay::compose(&[]).is_none());
+    assert!(texts(&[]).is_none());
     // Positions and lengths are bounded.
     let far = TextItem::new(-5, 99_999, &"x".repeat(1000), [0; 4]);
     assert_eq!(
@@ -1360,7 +1368,7 @@ fn overlay_text_is_uploaded_only_when_it_changes() {
         // "from b" is six characters: 6 * 16 + 8 = 104 wide; the lines span
         // 24 to 100 + 24.
         assert_eq!((picture.width(), picture.height()), (104, 100));
-        let expected = overlay::compose(&[
+        let expected = texts(&[
             TextItem::new(24, 24, "first", [255; 4]),
             TextItem::new(24, 100, "from b", [255; 4]),
         ])
@@ -1427,6 +1435,640 @@ fn a_tick_that_fails_draws_nothing_and_text_is_budgeted() {
     rig.tick();
     assert!(rig.host.shows.borrow().is_empty());
     assert!(rig.host.logged("draw_text budget exceeded (64 per tick)"));
+}
+
+// --- Styled drawing ----------------------------------------------------------
+
+/// A police-style HUD built from every styled call: a status panel, a
+/// dispatch card above the minimap, key prompts and the menu. It lays out
+/// from `vi.display_size()`, so it works at any resolution.
+const POLICE_HUD: &str = r#"
+local function panel(vi, x, y, w, h, s)
+  vi.draw_rect(x, y, w, h, 0x3A1C42EC, 0x683264E6, 6 * s)
+end
+
+-- Caption at the left, value at the right, on a hairline.
+local function row(vi, x, y, w, s, caption, value)
+  local _, ch = vi.measure_text(caption, { font = "display", size = 15 * s })
+  vi.draw_label(x, y + (34 * s - ch) / 2, caption,
+    { font = "display", size = 15 * s, color = 0xFFFFFFA0, tracking = 0.8 * s })
+  local _, vh = vi.measure_text(value, { size = 19 * s })
+  vi.draw_label(x + w, y + (34 * s - vh) / 2, value,
+    { font = "strong", size = 19 * s, align = "right" })
+  vi.draw_rect(x, y + 34 * s - 1, w, 1, 0xFFFFFF24)
+end
+
+local selected = 2
+return function(vi)
+  local w, h = vi.display_size()
+  w, h = w or 1920, h or 1080
+  local s = h / 1080
+
+  -- Status panel, top left.
+  local x, y, pw = 48 * s, 48 * s, 360 * s
+  panel(vi, x, y, pw, 238 * s, s)
+  local inner = pw - 56 * s
+  vi.draw_label(x + 28 * s, y + 22 * s, "ON PATROL", { font = "display", size = 38 * s, tracking = 0.4 * s })
+  vi.draw_label(x + 28 * s, y + 70 * s, "UNIT 4-ADAM-12  \u{00B7}  VICE CITY PD",
+    { font = "display", size = 15 * s, color = 0xF070ACFF, tracking = 0.8 * s })
+  vi.draw_rect(x + 28 * s, y + 100 * s, inner, math.max(1, s), 0xFFFFFF66)
+  row(vi, x + 28 * s, y + 110 * s, inner, s, "STATUS", "Code 2")
+  row(vi, x + 28 * s, y + 144 * s, inner, s, "IN CUSTODY", "1 suspect")
+  row(vi, x + 28 * s, y + 178 * s, inner, s, "SHIFT", "01:42:07")
+
+  -- Dispatch card, above the minimap at the bottom left.
+  local cw, chh = 400 * s, 132 * s
+  local cx, cy = 32 * s, h - 212 * s - chh
+  panel(vi, cx, cy, cw, chh, s)
+  vi.draw_label(cx + 22 * s, cy + 16 * s, "DISPATCH",
+    { font = "display", size = 16 * s, color = 0xF070ACFF, tracking = 1 * s })
+  vi.draw_label(cx + cw - 22 * s, cy + 16 * s, "2 MIN AGO",
+    { font = "display", size = 16 * s, color = 0xFFFFFF80, tracking = 0.8 * s, align = "right" })
+  vi.draw_label(cx + 22 * s, cy + 42 * s, "Shots fired", { font = "strong", size = 23 * s })
+  vi.draw_label(cx + 22 * s, cy + 74 * s, "Vespucci Blvd and Palm Ave.", { size = 18 * s, color = 0xFFFFFFE6 })
+  vi.draw_label(cx + 22 * s, cy + 98 * s, "All units respond Code 3.", { size = 18 * s, color = 0xFFFFFFE6 })
+
+  -- Key prompts, centred near the bottom.
+  local prompts = { { "E", "Cuff" }, { "F", "Search" }, { "G", "Release" } }
+  local size, label = 28 * s, { font = "display", size = 24 * s, shadow = true, tracking = 0.5 * s }
+  local total = 0
+  for i, p in ipairs(prompts) do
+    total = total + size + 10 * s + vi.measure_text(p[2]:upper(), label) + (i < #prompts and 36 * s or 0)
+  end
+  local px, py = (w - total) / 2, h - 132 * s
+  for _, p in ipairs(prompts) do
+    px = px + vi.draw_keycap(px, py, p[1], { size = size }) + 10 * s
+    local _, lh = vi.measure_text(p[2], label)
+    px = px + vi.draw_label(px, py + (size - lh) / 2, p[2]:upper(), label) + 36 * s
+  end
+
+  vi.show_menu("Patrol", selected, { "Request backup", "Run a plate", "Call the coroner", "Issue a citation", "Go off duty" })
+end
+"#;
+
+#[test]
+fn styled_drawing_makes_one_picture_in_call_order() {
+    let mut rig = Rig::new("styled");
+    rig.add(
+        "hud",
+        r#"return function(vi)
+            assert(vi.draw_rect(100, 100, 200, 50, 0x203040FF) == true)
+            vi.draw_rect(100, 160, 200, 50, 0xFF0000FF, 0x0000FFFF, 8)
+            local w = vi.draw_label(110, 110, "Cuffed", { size = 24, font = "strong" })
+            assert(type(w) == "number" and w > 10, w)
+            local mw, mh = vi.measure_text("Cuffed", { size = 24, font = "strong" })
+            assert(math.abs(mw - w) < 0.001 and mh == 30, mw .. " " .. mh)
+            local kw = vi.draw_keycap(250, 300, "E")
+            assert(kw >= 22, kw)
+            vi.draw_text(400, 400, "bitmap")
+        end"#,
+    );
+    rig.tick();
+    assert_eq!(rig.state("hud"), "running", "{:?}", rig.host.lines());
+    let shows = rig.host.shows.borrow();
+    assert_eq!(shows.len(), 1);
+    let (layer, picture, x, y) = &shows[0];
+    // The union of what was drawn: the first rectangle's corner to the
+    // bitmap line's far corner.
+    assert_eq!((*layer, *x, *y), (LAYER, 100, 100));
+    let right = 400 + 6 * 16 + 8;
+    let bottom = 400 + overlay::LINE_HEIGHT;
+    assert_eq!(
+        (picture.width(), picture.height()),
+        ((right - 100) as u32, (bottom - 100) as u32)
+    );
+    let pixel = |px: u32, py: u32| {
+        let at = ((py * picture.width() + px) * 4) as usize;
+        picture.pixels()[at..at + 4].to_vec()
+    };
+    // The plain rectangle, away from the label.
+    assert_eq!(pixel(190, 45), [0x20, 0x30, 0x40, 0xFF]);
+    // The gradient runs red to blue, top to bottom.
+    let (top, bottom) = (pixel(100, 64), pixel(100, 106));
+    assert!(top[0] > 200 && top[2] < 60, "{top:?}");
+    assert!(bottom[2] > 200 && bottom[0] < 60, "{bottom:?}");
+    // Rounded corners stay clear.
+    assert_eq!(pixel(0, 60)[3], 0);
+    // Nothing between the rectangles and the bitmap line's backing.
+    assert_eq!(pixel(250, 250), [0, 0, 0, 0]);
+    // The key cap is white in its middle, where no letter is.
+    assert_eq!(pixel(153, 211), [255, 255, 255, 255]);
+    // The label's ink sits on the first rectangle: some pixels are light.
+    let inked = (10..60)
+        .flat_map(|px| (10..40).map(move |py| (px, py)))
+        .filter(|&(px, py)| pixel(px, py)[0] > 200)
+        .count();
+    assert!(inked > 20, "{inked}");
+}
+
+#[test]
+fn styled_drawing_is_budgeted_and_checked() {
+    let mut rig = Rig::new("styled-budget");
+    let fails = |call: &str| {
+        format!(
+            "return function(vi) local ok, err = pcall(function() {call} end) \
+             assert(not ok) vi.log('E: ' .. tostring(err)) end"
+        )
+    };
+    rig.add(
+        "rects",
+        "return function(vi) for i = 1, 129 do vi.draw_rect(0, i, 4, 1, 0xFFFFFFFF) end end",
+    );
+    rig.add(
+        "labels",
+        "return function(vi) for i = 1, 60 do vi.draw_label(0, i, 'x') end \
+         for i = 1, 37 do vi.draw_keycap(0, i, 'K') end end",
+    );
+    rig.add("long", &fails("vi.draw_label(0, 0, string.rep('a', 201))"));
+    rig.add("control", &fails("vi.draw_label(0, 0, 'two\\nlines')"));
+    rig.add("small", &fails("vi.draw_label(0, 0, 'x', { size = 5 })"));
+    rig.add("big", &fails("vi.measure_text('x', { size = 161 })"));
+    rig.add(
+        "font",
+        &fails("vi.draw_label(0, 0, 'x', { font = 'comic' })"),
+    );
+    rig.add(
+        "align",
+        &fails("vi.draw_label(0, 0, 'x', { align = 'middle' })"),
+    );
+    rig.add("opts", &fails("vi.draw_label(0, 0, 'x', 12)"));
+    rig.add("colour", &fails("vi.draw_rect(0, 0, 1, 1, 'red')"));
+    rig.add(
+        "filled",
+        &fails("vi.draw_keycap(0, 0, 'E', { filled = 1 })"),
+    );
+    rig.add(
+        "fine",
+        "return function(vi) vi.draw_label(0, 0, string.rep('a', 200), { size = 6 }) \
+         vi.draw_label(-50, 99999, 'far', { size = 160, align = 'center' }) end",
+    );
+    rig.tick();
+    assert!(rig.host.logged("draw_rect budget exceeded (128 per tick)"));
+    assert!(
+        rig.host
+            .logged("draw_label and draw_keycap budget exceeded (96 per tick)")
+    );
+    assert!(rig.host.logged("long: E: ") && rig.host.logged("at most 200 printable characters"));
+    assert_eq!(rig.host.count("at most 200 printable characters"), 2);
+    assert_eq!(rig.host.count("size is 6 to 160 pixels"), 2);
+    assert!(
+        rig.host
+            .logged(r#"font is "display", "body" or "strong", not "comic""#)
+    );
+    assert!(
+        rig.host
+            .logged(r#"align is "left", "center" or "right", not "middle""#)
+    );
+    assert!(
+        rig.host
+            .logged("draw_label options are a table, got integer")
+    );
+    assert!(rig.host.logged("the colour is a number such as 0xFFFFFFFF"));
+    assert!(rig.host.logged("filled is true or false"));
+    assert_eq!(rig.state("fine"), "running");
+    // The two over-budget mods drew nothing; the rest made one picture,
+    // with positions clamped to the overlay's square.
+    let shows = rig.host.shows.borrow();
+    assert_eq!(shows.len(), 1);
+    let (_, picture, x, y) = &shows[0];
+    assert_eq!((*x, *y), (0, 0));
+    assert!(picture.height() as i32 > overlay::MAX_POSITION);
+    assert!(picture.height() <= Picture::MAX_SIDE);
+}
+
+#[test]
+fn measure_text_is_sane_and_works_outside_a_tick() {
+    let mut rig = Rig::new("measure");
+    rig.add(
+        "m",
+        r#"
+        -- At load time, before any tick.
+        local w1, h1 = vi.measure_text("Suspect")
+        local w2 = vi.measure_text("Suspect", { size = 44 })
+        local w3 = vi.measure_text("Suspect", { tracking = 2 })
+        local wd = vi.measure_text("SUSPECT", { font = "display" })
+        local we = vi.measure_text("")
+        assert(w1 > 20 and w1 < 200, w1)
+        assert(h1 == 28, h1)
+        assert(math.abs(w2 - 2 * w1) < 1, w2 .. " " .. w1)
+        assert(math.abs(w3 - (w1 + 12)) < 0.01, w3)
+        assert(we == 0, we)
+        local wr = vi.draw_label(500, 0, "Suspect", { align = "right" })
+        assert(wr == w1)
+        vi.log(string.format("measured %.1f %.1f %d", w1, wd, h1))
+        return function(vi) end
+        "#,
+    );
+    rig.tick();
+    assert_eq!(rig.state("m"), "running", "{:?}", rig.host.lines());
+    assert!(rig.host.logged("measured "));
+}
+
+#[test]
+fn without_fonts_labels_use_the_bitmap_font_and_say_so_once() {
+    let mut rig = Rig::with("no-fonts", |config| {
+        config.fonts = Some(PathBuf::from("no such fonts folder"));
+    });
+    rig.add(
+        "m",
+        r#"return function(vi)
+            local w, h = vi.measure_text("ab", { size = 20 })
+            -- 8x8 glyphs at twice their size: 16 pixels a letter.
+            assert(w == 32 and h == 25, w .. " " .. h)
+            assert(vi.draw_label(10, 10, "ab", { size = 20, shadow = true }) == 32)
+            assert(vi.draw_keycap(10, 60, "E", { size = 22 }) == 22)
+            vi.show_menu("Fallback", 1, { "One", "Two" })
+        end"#,
+    );
+    rig.ticks(3);
+    assert_eq!(rig.state("m"), "running", "{:?}", rig.host.lines());
+    assert_eq!(rig.host.count("fonts not loaded"), 1);
+    assert!(rig.host.logged("labels use the 8x8 bitmap font"));
+    assert_eq!(rig.events_named("fonts").len(), 1);
+    let shows = rig.host.shows.borrow();
+    assert_eq!(shows.len(), 1);
+    // The label at the top left and the menu at the top right of 1920.
+    assert_eq!((shows[0].2, shows[0].3), (8, 6));
+    assert_eq!(shows[0].1.width() as i32, 1920 - 64 - 8);
+}
+
+#[test]
+fn show_menu_is_drawn_in_the_menu_style_at_the_top_right() {
+    let mut rig = Rig::new("styled-menu");
+    rig.add(
+        "a",
+        r#"return function(vi) vi.show_menu("First", 2, { "One", "Two", "Three" }) end"#,
+    );
+    rig.add(
+        "b",
+        r#"return function(vi) vi.show_menu("Second", 1, { "Only" }) end"#,
+    );
+    rig.ticks(2);
+    let shows = rig.host.shows.borrow();
+    assert_eq!(shows.len(), 1);
+    let (_, picture, x, y) = &shows[0];
+    // 560 wide, 64 from the right edge, from 112 down; the second menu
+    // below the first.
+    assert_eq!((*x, *y, picture.width()), (1920 - 64 - 560, 112, 560));
+    let first = 28 + 30 + 28 + 1 + 3 * 44 + 16 + 34 + 28;
+    let second = first - 2 * 44;
+    assert_eq!(picture.height(), (first + 16 + second) as u32);
+    let pixel = |px: u32, py: u32| {
+        let at = ((py * picture.width() + px) * 4) as usize;
+        picture.pixels()[at..at + 4].to_vec()
+    };
+    // The panel's plum at its top left, inside the rounded corner.
+    let plum = pixel(10, 10);
+    assert!(plum[3] > 200 && plum[2] > plum[1], "{plum:?}");
+    // The selected (second) row's white gradient, near its left end and
+    // past any text.
+    let selected_top = 28 + 30 + 28 + 1 + 44;
+    let lit = pixel(22, selected_top as u32 + 3);
+    assert!(lit[0] > 240 && lit[3] > 240, "{lit:?}");
+    // Between the menus nothing is drawn.
+    assert_eq!(pixel(280, first as u32 + 8)[3], 0);
+    drop(shows);
+
+    // A smaller display scales the menu with it and moves it.
+    rig.host.display.set(Some((1280, 720)));
+    rig.tick();
+    let shows = rig.host.shows.borrow();
+    assert_eq!(shows.len(), 2);
+    let (_, picture, x, y) = &shows[1];
+    assert_eq!((*x, *y, picture.width()), (1280 - 43 - 373, 75, 373));
+}
+
+#[test]
+fn police_hud_example_draws_every_kind() {
+    let mut rig = Rig::new("police-hud");
+    rig.add("police-hud", POLICE_HUD);
+    rig.ticks(3);
+    assert_eq!(rig.state("police-hud"), "running", "{:?}", rig.host.lines());
+    let shows = rig.host.shows.borrow();
+    assert_eq!(shows.len(), 1);
+    let (_, picture, x, y) = &shows[0];
+    // From the dispatch card's left edge and the status panel's top to
+    // the menu's right edge.
+    assert_eq!((*x, *y), (32, 48));
+    assert_eq!(picture.width(), 1920 - 64 - 32);
+    assert!(picture.height() > 800);
+}
+
+/// Composes a typical HUD: 12 labels, 10 rectangles and 3 key caps in a
+/// 600 x 400 box, as a mod redraws it when a number changes. Run in
+/// release for a meaningful time:
+/// `cargo test --release -p palmhook-lua-mod compose_time -- --ignored --nocapture`
+#[test]
+#[ignore = "a timing; run in release"]
+fn compose_time() {
+    use std::time::Instant;
+
+    use overlay::{Align, Fill, Font, Keycap, Label, Style, Writer};
+
+    let mut fonts = UiFonts::new(None);
+    let load = Instant::now();
+    let loaded = fonts.get().is_some();
+    let load = load.elapsed();
+    let scene = |fonts: &mut UiFonts, n: u32| -> Vec<Item> {
+        let mut writer = Writer(fonts.get());
+        let mut items = Vec::new();
+        let (x0, y0) = (100.0, 100.0);
+        for i in 0..10 {
+            let (y, h) = if i == 0 {
+                (y0, 400.0)
+            } else {
+                (y0 + 60.0 + i as f32 * 32.0, 1.0)
+            };
+            items.push(Item::Rect(Fill {
+                x: x0,
+                y,
+                w: 600.0,
+                h,
+                color: if i == 0 { 0x3A1C42EC } else { 0xFFFFFF24 },
+                bottom: (i == 0).then_some(0x683264E6),
+                radius: if i == 0 { 6.0 } else { 0.0 },
+            }));
+        }
+        let texts = [
+            ("ON PATROL", Font::Display, 38.0),
+            ("UNIT 4-ADAM-12", Font::Display, 15.0),
+            ("STATUS", Font::Display, 15.0),
+            ("Code 2", Font::Strong, 19.0),
+            ("IN CUSTODY", Font::Display, 15.0),
+            ("1 suspect", Font::Strong, 19.0),
+            ("SHIFT", Font::Display, 15.0),
+            ("01:42:00", Font::Strong, 19.0),
+            ("DISPATCH", Font::Display, 16.0),
+            ("Shots fired", Font::Strong, 23.0),
+            ("Vespucci Blvd and Palm Ave.", Font::Body, 18.0),
+            ("All units respond Code 3.", Font::Body, 18.0),
+        ];
+        for (i, (text, font, size)) in texts.iter().enumerate() {
+            let text = if i == 7 {
+                format!("01:42:{:02}", n % 60)
+            } else {
+                (*text).to_owned()
+            };
+            let style = Style {
+                size: *size,
+                font: *font,
+                shadow: i == 0,
+                tracking: if *font == Font::Display { 0.6 } else { 0.0 },
+                align: Align::Left,
+                ..Style::default()
+            };
+            let (width, _) = overlay::measure(&mut writer, &text, &style);
+            items.push(Item::Label(Label {
+                left: x0 + 24.0 + (i % 2) as f32 * 300.0,
+                top: y0 + 16.0 + (i / 2) as f32 * 32.0,
+                text,
+                style,
+                width,
+            }));
+        }
+        for (i, key) in ["E", "F", "G"].iter().enumerate() {
+            let width = overlay::keycap_width(&mut writer, key, 28.0);
+            items.push(Item::Keycap(Keycap {
+                left: x0 + 24.0 + i as f32 * 140.0,
+                top: y0 + 350.0,
+                text: (*key).to_owned(),
+                size: 28.0,
+                filled: true,
+                width,
+            }));
+        }
+        items
+    };
+    let display = (1920, 1080);
+    let first = Instant::now();
+    let (picture, ..) = overlay::compose(&scene(&mut fonts, 0), display, &mut fonts).unwrap();
+    let first = first.elapsed();
+    let runs = 200;
+    let mut times = Vec::with_capacity(runs);
+    for n in 1..=runs as u32 {
+        let items = scene(&mut fonts, n);
+        let started = Instant::now();
+        std::hint::black_box(overlay::compose(&items, display, &mut fonts));
+        times.push(started.elapsed());
+    }
+    times.sort();
+    let mean = times.iter().sum::<Duration>() / runs as u32;
+    // Where the time goes, by kind of item (each alone in the same box).
+    let items = scene(&mut fonts, 1);
+    let corner = Item::Rect(Fill {
+        x: 100.0,
+        y: 100.0,
+        w: 1.0,
+        h: 1.0,
+        color: 0,
+        bottom: None,
+        radius: 0.0,
+    });
+    let far = Item::Rect(Fill {
+        x: 699.0,
+        y: 499.0,
+        w: 1.0,
+        h: 1.0,
+        color: 0,
+        bottom: None,
+        radius: 0.0,
+    });
+    for (kind, keep) in [
+        ("empty box", (|_: &Item| false) as fn(&Item) -> bool),
+        ("rects", |item| matches!(item, Item::Rect(_))),
+        ("labels", |item| matches!(item, Item::Label(_))),
+        ("keycaps", |item| matches!(item, Item::Keycap(_))),
+    ] {
+        let mut part: Vec<Item> = items.iter().filter(|item| keep(item)).cloned().collect();
+        part.push(corner.clone());
+        part.push(far.clone());
+        let started = Instant::now();
+        for _ in 0..50 {
+            std::hint::black_box(overlay::compose(&part, display, &mut fonts));
+        }
+        println!("  {kind}: {:?}", started.elapsed() / 50);
+    }
+    // The 600 x 400 panel alone: tiny-skia's path fill against the row fill.
+    {
+        use palmhook_ui::{
+            paint::{Canvas, fill_round_rect},
+            tiny_skia::{Color, GradientStop, Pixmap},
+        };
+        let (top, bottom) = (
+            Color::from_rgba8(58, 28, 66, 236),
+            Color::from_rgba8(104, 50, 100, 230),
+        );
+        let mut pixmap = Pixmap::new(600, 400).unwrap();
+        let started = Instant::now();
+        for _ in 0..50 {
+            Canvas {
+                pixmap: &mut pixmap,
+                s: 1.0,
+            }
+            .gradient_rounded(
+                0.0,
+                0.0,
+                600.0,
+                400.0,
+                6.0,
+                vec![GradientStop::new(0.0, top), GradientStop::new(1.0, bottom)],
+                true,
+            );
+        }
+        let path = started.elapsed() / 50;
+        let started = Instant::now();
+        for _ in 0..50 {
+            fill_round_rect(
+                &mut pixmap,
+                0.0,
+                0.0,
+                600.0,
+                400.0,
+                6.0,
+                &[(0.0, top), (1.0, bottom)],
+                true,
+            );
+        }
+        println!(
+            "  panel: path fill {path:?}, row fill {:?}",
+            started.elapsed() / 50
+        );
+    }
+    // The same HUD with the menu open, which widens the picture to the
+    // menu's corner.
+    let mut with_menu = items.clone();
+    with_menu.push(Item::Menu(lua_host::MenuFrame {
+        title: "Patrol".into(),
+        selected: 1,
+        rows: [
+            "Request backup",
+            "Run a plate",
+            "Call the coroner",
+            "Go off duty",
+        ]
+        .map(String::from)
+        .to_vec(),
+    }));
+    let (wide, ..) = overlay::compose(&with_menu, display, &mut fonts).unwrap();
+    let started = Instant::now();
+    for _ in 0..50 {
+        std::hint::black_box(overlay::compose(&with_menu, display, &mut fonts));
+    }
+    println!(
+        "  with the menu ({}x{}): {:?}",
+        wide.width(),
+        wide.height(),
+        started.elapsed() / 50
+    );
+    println!(
+        "compose {}x{} with fonts={loaded}: font load {load:?}, first {first:?}, \
+         then mean {mean:?}, median {:?}, max {:?} over {runs}",
+        picture.width(),
+        picture.height(),
+        times[runs / 2],
+        times[runs - 1],
+    );
+}
+
+/// Draws the police HUD over a background to PNG files for review:
+/// `PALMHOOK_LUA_UI_PREVIEW=<out dir>` and, optionally,
+/// `PALMHOOK_LUA_UI_BACKGROUND=<a 16:9 PNG>` (a screenshot of your own; it
+/// never leaves your computer).
+#[test]
+fn hud_preview() {
+    use palmhook_ui::tiny_skia::{
+        Color, FilterQuality, GradientStop, IntSize, LinearGradient, Paint, Pixmap, PixmapPaint,
+        Point, Rect, SpreadMode, Transform,
+    };
+
+    let Some(out) = std::env::var_os("PALMHOOK_LUA_UI_PREVIEW") else {
+        return;
+    };
+    let out = PathBuf::from(out);
+    std::fs::create_dir_all(&out).unwrap();
+    let background =
+        std::env::var_os("PALMHOOK_LUA_UI_BACKGROUND").and_then(|path| Pixmap::load_png(path).ok());
+    let frame = |w: u32, h: u32| {
+        let mut pixmap = Pixmap::new(w, h).unwrap();
+        match &background {
+            Some(bg) => pixmap.draw_pixmap(
+                0,
+                0,
+                bg.as_ref(),
+                &PixmapPaint {
+                    quality: FilterQuality::Bicubic,
+                    ..PixmapPaint::default()
+                },
+                Transform::from_scale(w as f32 / bg.width() as f32, h as f32 / bg.height() as f32),
+                None,
+            ),
+            None => {
+                // A stand-in world: sky, a bright street and a dark verge.
+                let shader = LinearGradient::new(
+                    Point::from_xy(0.0, 0.0),
+                    Point::from_xy(0.0, h as f32),
+                    vec![
+                        GradientStop::new(0.0, Color::from_rgba8(96, 132, 170, 255)),
+                        GradientStop::new(0.45, Color::from_rgba8(206, 196, 180, 255)),
+                        GradientStop::new(0.7, Color::from_rgba8(150, 140, 120, 255)),
+                        GradientStop::new(1.0, Color::from_rgba8(40, 44, 40, 255)),
+                    ],
+                    SpreadMode::Pad,
+                    Transform::identity(),
+                )
+                .unwrap();
+                let paint = Paint {
+                    shader,
+                    ..Paint::default()
+                };
+                pixmap.fill_rect(
+                    Rect::from_xywh(0.0, 0.0, w as f32, h as f32).unwrap(),
+                    &paint,
+                    Transform::identity(),
+                    None,
+                );
+            }
+        }
+        pixmap
+    };
+    let render = |name: &str, display: (u32, u32), fonts: Option<PathBuf>| {
+        let mut rig = Rig::with(&format!("preview-{name}"), |config| {
+            config.fonts = fonts;
+        });
+        rig.host.display.set(Some(display));
+        rig.add("police-hud", POLICE_HUD);
+        rig.ticks(2);
+        assert_eq!(rig.state("police-hud"), "running", "{:?}", rig.host.lines());
+        let shows = rig.host.shows.borrow();
+        let (_, picture, x, y) = shows.last().unwrap();
+        let overlay = Pixmap::from_vec(
+            picture.pixels().to_vec(),
+            IntSize::from_wh(picture.width(), picture.height()).unwrap(),
+        )
+        .unwrap();
+        let mut shot = frame(display.0, display.1);
+        shot.draw_pixmap(
+            *x,
+            *y,
+            overlay.as_ref(),
+            &PixmapPaint::default(),
+            Transform::identity(),
+            None,
+        );
+        let path = out.join(format!("{name}.png"));
+        shot.save_png(&path).unwrap();
+        overlay
+            .save_png(out.join(format!("{name}-overlay.png")))
+            .unwrap();
+        println!("wrote {}", path.display());
+    };
+    render("hud-1080p", (1920, 1080), None);
+    render("hud-720p", (1280, 720), None);
+    render(
+        "hud-1080p-no-fonts",
+        (1920, 1080),
+        Some(PathBuf::from("no such fonts folder")),
+    );
 }
 
 // --- Keys, timers, host ---------------------------------------------------------
@@ -1768,7 +2410,7 @@ fn speedometer_shows_speed_only_in_a_vehicle() {
         let shows = rig.host.shows.borrow();
         assert_eq!(shows.len(), 1);
         // 10 m/s is 36 km/h, drawn near the bottom right of 1920 x 1080.
-        let expected = overlay::compose(&[TextItem::new(
+        let expected = texts(&[TextItem::new(
             1700,
             1000,
             " 36 km/h",
@@ -1908,20 +2550,21 @@ fn inspector_menu_runs_in_game_with_keys_and_overlay() {
         rig.release(key);
         rig.tick();
     };
+    // The lines as the bitmap menu showed them: "[ title ]", then each row
+    // after a cursor column.
     let menu = |rig: &Rig, lines: &[&str], selected: usize| {
-        let items: Vec<TextItem> = lines
-            .iter()
-            .enumerate()
-            .map(|(row, line)| {
-                let colour = if row == selected + 1 {
-                    [255, 220, 96, 255]
-                } else {
-                    [255; 4]
-                };
-                TextItem::new(40, 220 + row as i32 * overlay::LINE_HEIGHT, line, colour)
-            })
-            .collect();
-        let expected = overlay::compose(&items).unwrap().0;
+        let frame = lua_host::MenuFrame {
+            title: lines[0]
+                .trim_start_matches("[ ")
+                .trim_end_matches(" ]")
+                .to_owned(),
+            selected,
+            rows: lines[1..].iter().map(|line| line[2..].to_owned()).collect(),
+        };
+        let expected =
+            overlay::compose(&[Item::Menu(frame)], (1920, 1080), &mut UiFonts::new(None))
+                .unwrap()
+                .0;
         let shows = rig.host.shows.borrow();
         assert!(shows.last().unwrap().1 == expected, "menu is not {lines:?}");
     };

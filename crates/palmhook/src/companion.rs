@@ -186,6 +186,21 @@ impl Picture {
         }
     }
 
+    /// A picture from rows of `width * 4` premultiplied RGBA bytes, the
+    /// layout tiny-skia and most rasterisers produce. `None` when a side is
+    /// 0 or over [`Self::MAX_SIDE`], or the length does not match.
+    pub fn from_premultiplied(width: u32, height: u32, pixels: Vec<u8>) -> Option<Picture> {
+        let sides = 1..=Self::MAX_SIDE;
+        (sides.contains(&width)
+            && sides.contains(&height)
+            && pixels.len() == width as usize * height as usize * 4)
+            .then_some(Picture {
+                width,
+                height,
+                pixels,
+            })
+    }
+
     pub fn width(&self) -> u32 {
         self.width
     }
