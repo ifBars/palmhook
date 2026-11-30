@@ -12,6 +12,8 @@
 - `palmhook::hazards` lists natives that crashed the game or misbehaved in play, with the evidence (also in `docs/native-hazards.json`). The backend refuses a crashing one with the new `NativeError::Hazard` unless the runtime starts with `PALMHOOK_ALLOW_HAZARDS=1`. The first entries: `GET_CLOSEST_VEHICLE` crashed the game, and `IS_PED_BEING_ARRESTED` always returns false.
 - `TASK_VEHICLE_DRIVE_TO_DESTINATION` and `TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT` now take the destination as a vector. The generated layouts used RDR2's separate x, y and z, which put y in the vector's z and shifted every later argument. They are now written by hand.
 - Twelve more natives the generator typed with separate x, y and z now take a vector where their wrappers load one, with the later arguments retyped from the wrappers' reads: `ADD_VEG_MODIFIER_SPHERE`, `CREATE_MODEL_HIDE`, `HAS_ENTITY_CLEAR_LOS_TO_COORD`, `IS_POSITION_OCCUPIED`, `SET_CAM_COORD`, `SET_CAM_ROT`, `SET_POSITION_FOR_NULL_CONV_PED`, `SPAWNPOINTS_START_SEARCH`, `WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD` (was seven integers), `_REGISTER_HATED_TARGETS_IN_AREA`, `_SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET` and `_SET_PAUSEMAP_COORDS_WITH_RADIUS`. Callers of the old layouts must pass a `vec3`. They are written by hand now (293 hand-written, 1,137 generated, 1,430 in all), and none has been called in game since. [In-game notes](docs/in-game-notes.md#fixed-layouts) lists the new arguments.
+- Outfit collections, the way the story scripts dress a character: `_REQUEST_OUTFIT_COLLECTION`, `_RELEASE_OUTFIT_COLLECTION`, `_COPY_APPEARANCE_OF_PED_TO_OUTFIT_COLLECTION`, `_COPY_PED_BASE_OUTFIT_TO_COLLECTION`, `_COPY_PED_OUTFIT_TO_COLLECTION`, `_INSERT_OUTFIT_COLLECTION_ITEM`, `_REMOVE_OUTFIT_COLLECTION_ITEM`, `_REMOVE_OUTFIT_COLLECTION_ITEMS_WITH_TAG`, `_FORCE_APPLY_OUTFIT_FROM_COLLECTION_TO_PED`, `_GET_ACTIVE_PERSCHAR_OUTFIT_HASH`, `_GET_HANDLE_OF_PERSCHAR_OUTFIT` and `_GET_ELEMENTS_OF_OUTFIT` (names are openrage's labels; layouts from the wrappers and the scripts' call sites). 305 hand-written, 1,137 generated, 1,442 in all.
+- New value kinds `ItemKey` (an outfit item: item hash in the low 32 bits, variant hash in the high 32, in one cell) and `ItemKeys`, an output the backend copies out of the script array `_GET_ELEMENTS_OF_OUTFIT` creates, during the call (at most 48 keys).
 
 ### Lua
 
@@ -23,6 +25,8 @@
 - `vi.draw_text` and the bitmap fallback draw Latin-1 letters such as `é` and `·` instead of `?`.
 - Mods can keep data between runs: `vi.save(name, text)`, `vi.load(name)` and `vi.remove(name)` work on small files in the mod's own folder, `lua-data/<mod id>` beside the Lua mods folder. Names are plain file names, a file holds at most 1 MiB, and a mod keeps at most 32 files.
 - `vi.signature` ends with a `-- hazard:` note for natives on the hazard list.
+- Item keys are plain Lua integers (`item | variant << 32`); `_GET_ELEMENTS_OF_OUTFIT` returns a boolean and a table of them.
+- Tests keep each mod's `lua-data` inside the test's own folder; the native probe test no longer fails on its second run.
 - New example `examples/lua/native-probe`: calls every read-only native once, one per tick, logs each call a tick before making it, and resumes past a crash with `vi.save` and `vi.load` where the host has them.
 
 ### Mod menu

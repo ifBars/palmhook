@@ -92,7 +92,7 @@ A mod that did not start prints `companion      not started: <reason>`. The othe
 
 **The menu receipt** (`VI_MOD_MENU_LOG`). The first line has `"kind":"init"`. Check that:
 
-- `verified_wrappers` is 1430 and `failed_wrappers` is 0;
+- `verified_wrappers` is 1442 and `failed_wrappers` is 0;
 - `fonts` is `true`;
 - `mutation` matches what you set;
 - `host.name` is `ScarlettPort`.

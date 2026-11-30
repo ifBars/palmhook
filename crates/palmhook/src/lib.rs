@@ -33,6 +33,71 @@ pub struct PersistentCharacterId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutfitId(pub u32);
 
+/// An outfit item as the scripts pack it into one cell: the item's 32-bit
+/// hash in the low half and its variant hash in the high half (the scripts'
+/// default variant is `joaat("base")`, `0x44E21C90`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ItemKey(pub u64);
+
+impl ItemKey {
+    pub const fn new(item: u32, variant: u32) -> Self {
+        Self(item as u64 | ((variant as u64) << 32))
+    }
+
+    pub const fn item(self) -> u32 {
+        self.0 as u32
+    }
+
+    pub const fn variant(self) -> u32 {
+        (self.0 >> 32) as u32
+    }
+}
+
+/// Item keys the game wrote into a script array, in its order. Holds at most
+/// [`ItemKeyList::CAPACITY`]; `truncated` says the game had more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItemKeyList {
+    len: u8,
+    truncated: bool,
+    keys: [ItemKey; ItemKeyList::CAPACITY],
+}
+
+impl ItemKeyList {
+    pub const CAPACITY: usize = 48;
+
+    pub const fn new() -> Self {
+        Self {
+            len: 0,
+            truncated: false,
+            keys: [ItemKey(0); Self::CAPACITY],
+        }
+    }
+
+    /// Add a key; once full, further keys only set `truncated`.
+    pub fn push(&mut self, key: ItemKey) {
+        if usize::from(self.len) < Self::CAPACITY {
+            self.keys[usize::from(self.len)] = key;
+            self.len += 1;
+        } else {
+            self.truncated = true;
+        }
+    }
+
+    pub fn as_slice(&self) -> &[ItemKey] {
+        &self.keys[..usize::from(self.len)]
+    }
+
+    pub const fn truncated(&self) -> bool {
+        self.truncated
+    }
+}
+
+impl Default for ItemKeyList {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Host-issued entity identifier. The backend owns its mapping and validity.
 /// This ID carries no game address or raw VM cells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -105,6 +170,9 @@ pub struct GroundHit {
 
 /// Logical arguments and results shared by named and hash-based calls.
 /// These values are independent of the game's binary calling convention.
+// `ItemKeys` makes every value 400 bytes. Values stay `Copy` and live on the
+// stack for one call, so that costs a copy, not an allocation.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Value {
     Unit,
@@ -123,6 +191,8 @@ pub enum Value {
     Hash(u32),
     /// A ground probe's hit, or `None` when it found no ground.
     Ground(Option<GroundHit>),
+    ItemKey(ItemKey),
+    ItemKeys(ItemKeyList),
 }
 
 impl Value {
@@ -142,6 +212,8 @@ impl Value {
             Self::Int(_) => ValueKind::Int,
             Self::Hash(_) => ValueKind::Hash,
             Self::Ground(_) => ValueKind::Ground,
+            Self::ItemKey(_) => ValueKind::ItemKey,
+            Self::ItemKeys(_) => ValueKind::ItemKeys,
         }
     }
 

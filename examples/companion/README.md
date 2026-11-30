@@ -48,7 +48,7 @@ The companion declines to start, and the engine then refuses the launch, when:
 - the executable's BLAKE3 differs from the supported profile (`b99f876b…9e93`)
 - the settings below are invalid
 
-It then checks every profiled wrapper's leading bytes and embedded hash in the mapped image. It uses only the natives that pass. The adapters' real-image tests check that all 1,430 pass in the real executable after the runtime's loader maps it, without running title code.
+It then checks every profiled wrapper's leading bytes and embedded hash in the mapped image. It uses only the natives that pass. The adapters' real-image tests check that all 1,442 pass in the real executable after the runtime's loader maps it, without running title code.
 
 ## Settings
 

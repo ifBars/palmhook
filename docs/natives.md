@@ -2,7 +2,7 @@
 
 A native is a function the game's scripts call into the engine. Each one has a 64-bit hash. The supported executable uses small wrappers that check a status word, read arguments from 8-byte cells, call into the engine and write results. Palmhook calls those wrappers for you.
 
-The SDK catalog has 1,431 entries. In the supported title profile, 1,430 have verified wrapper layouts, including 293 written by hand and 1,137 generated. `GET_SCREEN_COORD_FROM_WORLD_COORD` is available in the demo backend only. The three checks below cover the 1,430 profiled wrappers.
+The SDK catalog has 1,443 entries. In the supported title profile, 1,442 have verified wrapper layouts, including 305 written by hand and 1,137 generated. `GET_SCREEN_COORD_FROM_WORLD_COORD` is available in the demo backend only. The three checks below cover the 1,442 profiled wrappers.
 
 ## Names
 
@@ -79,6 +79,8 @@ Pass handles such as the entity for `DELETE_PED` or the blip ID for `REMOVE_BLIP
 | `Vector`, `WorldPosition` | 2 | x and y in the first cell, z in the second. |
 | `Int`, `Hash`, `Model`, `Outfit`, `Unsigned`, `Boolean` | 1 | Hashes are signed 32-bit values widened to a cell, as the scripts pass them. |
 | `Float` | 1 | Low four bytes of the cell. |
+| `ItemKey` | 1 | An outfit item: the item hash in the low 32 bits and its variant hash in the high 32 (the scripts' default variant is `joaat("base")`). A Lua integer. |
+| `ItemKeys` (output only) | 3 | `_GET_ELEMENTS_OF_OUTFIT` stores a new script array of item keys and four counts; the backend copies the keys out during the call. A Lua table of integers. |
 
 ## Reading and changing
 

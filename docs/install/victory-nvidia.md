@@ -82,7 +82,7 @@ The checks are the same as on ScarlettPort (see [Install on ScarlettPort](scarle
 
 - The console prints `script hook    Tick on PLAYER_PED_ID ...` at start-up.
 - The hook receipt shows the build `b99f876b…9e93`, mode `Tick`, and growing `ticks`.
-- The menu receipt's `init` line shows 1430 verified wrappers and 0 failed.
+- The menu receipt's `init` line shows 1442 verified wrappers and 0 failed.
 - F4 or RB + X opens the menu.
 
 When you report a result, include the receipts, your GPU, driver and Windows version, and what you saw. A working run is worth reporting too: it is how this runtime moves to "verified in game".

@@ -58,7 +58,10 @@ fn parameter(kind: ValueKind) -> (&'static str, &'static str) {
         ValueKind::Boolean => ("flag", "boolean"),
         ValueKind::Float => ("number", "number"),
         ValueKind::Unsigned | ValueKind::Int => ("value", "integer"),
-        ValueKind::Unit | ValueKind::Projection | ValueKind::Ground => ("value", "any"),
+        ValueKind::ItemKey => ("key", "integer"),
+        ValueKind::Unit | ValueKind::Projection | ValueKind::Ground | ValueKind::ItemKeys => {
+            ("value", "any")
+        }
     }
 }
 
@@ -75,6 +78,8 @@ fn returns(kind: ValueKind) -> &'static [&'static str] {
         ValueKind::Vector => &["vec3 vector"],
         ValueKind::Projection => &["number? x", "number? y"],
         ValueKind::Ground => &["number? z", "vec3? normal"],
+        ValueKind::ItemKey => &["integer key"],
+        ValueKind::ItemKeys => &["integer[] keys"],
         ValueKind::Boolean => &["boolean"],
         ValueKind::Float => &["number"],
         ValueKind::Unsigned | ValueKind::Int => &["integer"],

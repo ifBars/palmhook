@@ -2180,6 +2180,100 @@ natives.SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET = natives._SET_ENTITY_COORDS_AND
 function natives._SET_PAUSEMAP_COORDS_WITH_RADIUS(vector, number, flag) end
 natives.SET_PAUSEMAP_COORDS_WITH_RADIUS = natives._SET_PAUSEMAP_COORDS_WITH_RADIUS
 
+---MISC · _REQUEST_OUTFIT_COLLECTION · `0xF3C87E2F9F2FF6B1`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@return integer
+function natives._REQUEST_OUTFIT_COLLECTION() end
+natives.REQUEST_OUTFIT_COLLECTION = natives._REQUEST_OUTFIT_COLLECTION
+
+---MISC · _RELEASE_OUTFIT_COLLECTION · `0x8D7FC24751107432`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param value integer
+function natives._RELEASE_OUTFIT_COLLECTION(value) end
+natives.RELEASE_OUTFIT_COLLECTION = natives._RELEASE_OUTFIT_COLLECTION
+
+---MISC · _COPY_APPEARANCE_OF_PED_TO_OUTFIT_COLLECTION · `0xC4A66B60B1AB2291`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param entity Entity?
+---@param value integer
+---@return boolean
+function natives._COPY_APPEARANCE_OF_PED_TO_OUTFIT_COLLECTION(entity, value) end
+natives.COPY_APPEARANCE_OF_PED_TO_OUTFIT_COLLECTION = natives._COPY_APPEARANCE_OF_PED_TO_OUTFIT_COLLECTION
+
+---MISC · _COPY_PED_BASE_OUTFIT_TO_COLLECTION · `0x01905CE10F8F2159`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param entity Entity?
+---@param value integer
+---@return boolean
+function natives._COPY_PED_BASE_OUTFIT_TO_COLLECTION(entity, value) end
+natives.COPY_PED_BASE_OUTFIT_TO_COLLECTION = natives._COPY_PED_BASE_OUTFIT_TO_COLLECTION
+
+---MISC · _COPY_PED_OUTFIT_TO_COLLECTION · `0xB50C7619AE6B8700`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param entity Entity?
+---@param value integer
+---@return boolean
+function natives._COPY_PED_OUTFIT_TO_COLLECTION(entity, value) end
+natives.COPY_PED_OUTFIT_TO_COLLECTION = natives._COPY_PED_OUTFIT_TO_COLLECTION
+
+---MISC · _INSERT_OUTFIT_COLLECTION_ITEM · `0x702229C7017811F7`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param value integer
+---@param key integer
+---@return boolean
+function natives._INSERT_OUTFIT_COLLECTION_ITEM(value, key) end
+natives.INSERT_OUTFIT_COLLECTION_ITEM = natives._INSERT_OUTFIT_COLLECTION_ITEM
+
+---MISC · _REMOVE_OUTFIT_COLLECTION_ITEM · `0x015459341C6A1F83`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param value integer
+---@param hash integer|string
+---@return boolean
+function natives._REMOVE_OUTFIT_COLLECTION_ITEM(value, hash) end
+natives.REMOVE_OUTFIT_COLLECTION_ITEM = natives._REMOVE_OUTFIT_COLLECTION_ITEM
+
+---MISC · _REMOVE_OUTFIT_COLLECTION_ITEMS_WITH_TAG · `0xE046A2B252AF148F`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param value integer
+---@param hash integer|string
+---@return boolean
+function natives._REMOVE_OUTFIT_COLLECTION_ITEMS_WITH_TAG(value, hash) end
+natives.REMOVE_OUTFIT_COLLECTION_ITEMS_WITH_TAG = natives._REMOVE_OUTFIT_COLLECTION_ITEMS_WITH_TAG
+
+---MISC · _FORCE_APPLY_OUTFIT_FROM_COLLECTION_TO_PED · `0x445E49C55E96BD9E`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param value integer
+---@param key integer
+---@param entity Entity?
+---@param value2 integer
+---@return boolean
+function natives._FORCE_APPLY_OUTFIT_FROM_COLLECTION_TO_PED(value, key, entity, value2) end
+natives.FORCE_APPLY_OUTFIT_FROM_COLLECTION_TO_PED = natives._FORCE_APPLY_OUTFIT_FROM_COLLECTION_TO_PED
+
+---PERSCHAR · _GET_ACTIVE_PERSCHAR_OUTFIT_HASH · `0x191BF9A5317725A0`
+---Reads the game.
+---@param hash integer|string
+---@param flag boolean
+---@return integer hash
+function natives._GET_ACTIVE_PERSCHAR_OUTFIT_HASH(hash, flag) end
+natives.GET_ACTIVE_PERSCHAR_OUTFIT_HASH = natives._GET_ACTIVE_PERSCHAR_OUTFIT_HASH
+
+---PERSCHAR · _GET_HANDLE_OF_PERSCHAR_OUTFIT · `0x0E21C2761D0FB0EB`
+---Reads the game.
+---@param hash integer|string
+---@param hash2 integer|string
+---@return integer
+function natives._GET_HANDLE_OF_PERSCHAR_OUTFIT(hash, hash2) end
+natives.GET_HANDLE_OF_PERSCHAR_OUTFIT = natives._GET_HANDLE_OF_PERSCHAR_OUTFIT
+
+---MISC · _GET_ELEMENTS_OF_OUTFIT · `0x279EBA5C6B88DD2F`
+---Reads the game.
+---@param value integer
+---@return boolean
+---@return integer[] keys
+function natives._GET_ELEMENTS_OF_OUTFIT(value) end
+natives.GET_ELEMENTS_OF_OUTFIT = natives._GET_ELEMENTS_OF_OUTFIT
+
 ---AUDIO · ACTIVATE_AUDIO_SLOWMO_MODE · `0x45D148872FEFFA2D`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
 ---@param hash integer|string
@@ -10119,6 +10213,18 @@ vi.waypoint_playback_start_shooting_at_coord = natives.WAYPOINT_PLAYBACK_START_S
 vi.register_hated_targets_in_area = natives._REGISTER_HATED_TARGETS_IN_AREA
 vi.set_entity_coords_and_heading_no_offset = natives._SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET
 vi.set_pausemap_coords_with_radius = natives._SET_PAUSEMAP_COORDS_WITH_RADIUS
+vi.request_outfit_collection = natives._REQUEST_OUTFIT_COLLECTION
+vi.release_outfit_collection = natives._RELEASE_OUTFIT_COLLECTION
+vi.copy_appearance_of_ped_to_outfit_collection = natives._COPY_APPEARANCE_OF_PED_TO_OUTFIT_COLLECTION
+vi.copy_ped_base_outfit_to_collection = natives._COPY_PED_BASE_OUTFIT_TO_COLLECTION
+vi.copy_ped_outfit_to_collection = natives._COPY_PED_OUTFIT_TO_COLLECTION
+vi.insert_outfit_collection_item = natives._INSERT_OUTFIT_COLLECTION_ITEM
+vi.remove_outfit_collection_item = natives._REMOVE_OUTFIT_COLLECTION_ITEM
+vi.remove_outfit_collection_items_with_tag = natives._REMOVE_OUTFIT_COLLECTION_ITEMS_WITH_TAG
+vi.force_apply_outfit_from_collection_to_ped = natives._FORCE_APPLY_OUTFIT_FROM_COLLECTION_TO_PED
+vi.get_active_perschar_outfit_hash = natives._GET_ACTIVE_PERSCHAR_OUTFIT_HASH
+vi.get_handle_of_perschar_outfit = natives._GET_HANDLE_OF_PERSCHAR_OUTFIT
+vi.get_elements_of_outfit = natives._GET_ELEMENTS_OF_OUTFIT
 vi.activate_audio_slowmo_mode = natives.ACTIVATE_AUDIO_SLOWMO_MODE
 vi.activate_physics = natives.ACTIVATE_PHYSICS
 vi.add_entity_to_audio_mix_group = natives.ADD_ENTITY_TO_AUDIO_MIX_GROUP

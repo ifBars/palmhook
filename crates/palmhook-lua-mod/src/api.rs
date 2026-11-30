@@ -18,7 +18,7 @@ use std::{
 use lua_host::{MenuFrame, vec3::Vec3};
 use mlua::{AnyUserData, Error, Function, Lua, MetaMethod, MultiValue, Table, UserData, Value};
 use palmhook::{
-    EntityRef, ModelHash, NATIVES, Native, NativeContext, OutfitId, PersistentCharacterId,
+    EntityRef, ItemKey, ModelHash, NATIVES, Native, NativeContext, OutfitId, PersistentCharacterId,
     ValueKind, Vector3, WorldPosition, joaat, xbox_1_0_2_1,
 };
 
@@ -234,7 +234,10 @@ pub(crate) fn signature(native: Native) -> String {
             ValueKind::Float => "number",
             ValueKind::Unsigned | ValueKind::Int => "integer",
             ValueKind::Hash => "hash",
-            ValueKind::Unit | ValueKind::Projection | ValueKind::Ground => "?",
+            ValueKind::ItemKey => "item key",
+            ValueKind::Unit | ValueKind::Projection | ValueKind::Ground | ValueKind::ItemKeys => {
+                "?"
+            }
         })
         .collect();
     let result = match info.result {
@@ -252,6 +255,8 @@ pub(crate) fn signature(native: Native) -> String {
         ValueKind::Unsigned | ValueKind::Int => " -> integer",
         ValueKind::Hash => " -> hash",
         ValueKind::Ground => " -> z, normal or nil",
+        ValueKind::ItemKey => " -> item key",
+        ValueKind::ItemKeys => " -> item keys",
     };
     // Values written through pointers come after the result.
     let outputs: Vec<&str> = info
@@ -264,6 +269,7 @@ pub(crate) fn signature(native: Native) -> String {
             ValueKind::Boolean => "boolean",
             ValueKind::Float => "number",
             ValueKind::Hash | ValueKind::Model => "hash",
+            ValueKind::ItemKeys => "item keys",
             _ => "integer",
         })
         .collect();
@@ -382,6 +388,11 @@ fn arguments(native: Native, values: &[Value]) -> mlua::Result<Vec<palmhook::Val
             ValueKind::Unsigned => {
                 palmhook::Value::Unsigned(bits32(value).ok_or_else(|| bad("an integer"))?)
             }
+            // Lua integers are 64-bit: pass the packed key as is.
+            ValueKind::ItemKey => match value {
+                Value::Integer(key) => palmhook::Value::ItemKey(ItemKey(*key as u64)),
+                _ => return Err(bad("an item key integer (item | variant << 32)")),
+            },
             ValueKind::Int => {
                 palmhook::Value::Int(bits32(value).ok_or_else(|| bad("an integer"))? as i32)
             }
@@ -404,7 +415,7 @@ fn arguments(native: Native, values: &[Value]) -> mlua::Result<Vec<palmhook::Val
                     palmhook::Value::WorldPosition(WorldPosition { x, y, z })
                 }
             }
-            ValueKind::Unit | ValueKind::Projection | ValueKind::Ground => {
+            ValueKind::Unit | ValueKind::Projection | ValueKind::Ground | ValueKind::ItemKeys => {
                 return Err(Error::runtime(format!(
                     "{} takes a {kind:?} argument, which Lua cannot pass",
                     info.name
@@ -444,6 +455,11 @@ fn results(lua: &Lua, value: palmhook::Value) -> mlua::Result<MultiValue> {
             vec3(hit.normal.x, hit.normal.y, hit.normal.z)?,
         ],
         palmhook::Value::Ground(None) => vec![Value::Nil],
+        palmhook::Value::ItemKey(key) => vec![Value::Integer(key.0 as i64)],
+        // A sequence of packed keys (integers).
+        palmhook::Value::ItemKeys(list) => vec![Value::Table(
+            lua.create_sequence_from(list.as_slice().iter().map(|key| key.0 as i64))?,
+        )],
     }))
 }
 

@@ -34,7 +34,10 @@ use crate::{
 // --- Stand-ins ---------------------------------------------------------
 
 /// A folder under the temporary directory, removed when dropped.
-struct TempDir(PathBuf);
+/// A unique folder with a `mods` folder inside. Mods load from `mods`, so
+/// their `lua-data` (saved beside the mods folder) stays inside this test's
+/// folder instead of the shared temp folder.
+struct TempDir(PathBuf, PathBuf);
 
 impl TempDir {
     fn new(label: &str) -> Self {
@@ -45,12 +48,14 @@ impl TempDir {
             NEXT.fetch_add(1, Ordering::SeqCst)
         ));
         let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
-        Self(path)
+        let mods = path.join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        Self(path, mods)
     }
 
+    /// The mods folder.
     fn path(&self) -> &Path {
-        &self.0
+        &self.1
     }
 }
 
@@ -228,6 +233,12 @@ fn sample(kind: ValueKind) -> Value {
             z: 10.0,
             normal: Vector3::new(0.0, 0.0, 1.0),
         })),
+        ValueKind::ItemKey => Value::ItemKey(palmhook::ItemKey::new(0x1234_5678, 0x44E2_1C90)),
+        ValueKind::ItemKeys => {
+            let mut list = palmhook::ItemKeyList::new();
+            list.push(palmhook::ItemKey::new(0x1234_5678, 0x44E2_1C90));
+            Value::ItemKeys(list)
+        }
     }
 }
 
@@ -920,7 +931,8 @@ fn lua_argument(kind: ValueKind) -> &'static str {
         | ValueKind::Outfit
         | ValueKind::PersistentCharacter
         | ValueKind::Unsigned => "7",
-        ValueKind::Unit | ValueKind::Projection | ValueKind::Ground => {
+        ValueKind::ItemKey => "0x44E21C9012345678",
+        ValueKind::Unit | ValueKind::Projection | ValueKind::Ground | ValueKind::ItemKeys => {
             panic!("{kind:?} is not an argument kind")
         }
     }

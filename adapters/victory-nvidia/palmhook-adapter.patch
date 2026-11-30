@@ -667,7 +667,7 @@ index 00000000..8bf3b742
 +        "{log}"
 +    );
 +    assert!(
-+        log.contains("palmhook-lua: 1430 wrappers verified, 0 failed;"),
++        log.contains("palmhook-lua: 1442 wrappers verified, 0 failed;"),
 +        "{log}"
 +    );
 +    assert!(log.contains("palmhook-lua: stopped"), "{log}");

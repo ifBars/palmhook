@@ -20,6 +20,18 @@
     {"rva": "0x002A65AC", "insn": "mov dword ptr [rsi + 8], ecx", "offset": 8, "size": 4},
     {"rva": "0x002A65B3", "insn": "mov dword ptr [rsi + 0xc], ecx", "offset": 12, "size": 4}
    ]
+  },
+  "GetElementsOfOutfit": {
+   "slot": 0,
+   "path": "wrapper 0x03E85370 passes args+0x8 in rdx to 0x3EB2840, which keeps it in rsi and spills it to [rsp+0x28]; 0x1143140 (the collection lookup, called while rdx still holds it) reads only ecx. After the item loop it reloads the pointer into rbp and passes it to no call. Collections without items return before any store, so the zeroed scratch reads 0. Reviewed 2026-11-30.",
+   "stores": [
+    {"rva": "0x03EB2A6E", "insn": "mov qword ptr [rbp], rax", "offset": 0, "size": 8},
+    {"rva": "0x03EB2B00", "insn": "inc dword ptr [rbp + 8]", "offset": 8, "size": 4},
+    {"rva": "0x03EB2B05", "insn": "inc dword ptr [rbp + 8]", "offset": 8, "size": 4},
+    {"rva": "0x03EB2B08", "insn": "inc dword ptr [rbp + 0x10]", "offset": 16, "size": 4},
+    {"rva": "0x03EB2B0D", "insn": "inc dword ptr [rbp + 0xc]", "offset": 12, "size": 4},
+    {"rva": "0x03EB2B12", "insn": "inc dword ptr [rbp + 0x14]", "offset": 20, "size": 4}
+   ]
   }
  }
 }

@@ -67,7 +67,7 @@ Try the call with `VI_COMPANION_MUTATION=1`. Without it every state-changing nat
 
 ## Before you file
 
-- Check that `verified_wrappers` in the menu receipt is 1430 and `failed_wrappers` is 0. Fewer means the runtime or game build differs; file a bug report instead.
+- Check that `verified_wrappers` in the menu receipt is 1442 and `failed_wrappers` is 0. Fewer means the runtime or game build differs; file a bug report instead.
 - For generated natives (no typed helper), the argument types come from RDR2 and may not mean the same thing here. That is worth reporting, with what you tried.
 - Search the existing issues for the native's name, and check [In-game notes](in-game-notes.md) for natives already known to crash or misbehave.
 - If the game crashes, the trace's last line is usually the culprit. Include the runtime's crash log lines (exception code and address). To probe many natives in one run, use the [native probe](../examples/lua/native-probe/README.md).

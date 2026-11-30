@@ -731,7 +731,7 @@ index 0000000..962046a
 +        "{log}"
 +    );
 +    assert!(
-+        log.contains("palmhook-lua: 1430 wrappers verified, 0 failed;"),
++        log.contains("palmhook-lua: 1442 wrappers verified, 0 failed;"),
 +        "{log}"
 +    );
 +    assert!(log.contains("palmhook-lua: stopped"), "{log}");
@@ -791,4 +791,4 @@ index 0000000..c6831b5
 +
 +## Status
 +
-+The shared crates' tests (`cargo test` in the Palmhook repository) cover this: companions of versions 1, 2 and 3 tick in order on one frame, the version 2 one's picture and input capture reach the shared state, the version 3 one reads the runtime's description, and shutdown clears both. A WARP test there draws pictures over a cleared buffer and reads back the expected premultiplied blend, with pixels outside the picture unchanged; `modlayer.rs` keeps the same test on our own device (`--features diagnostics`). `crates/scarlett-mods/tests/real_image.rs` (opt-in) maps the real executable with the loader, installs the hook on it and loads the companion, and expects the companion to verify all 1430 profiled wrappers; no title code runs in that test. Set `SCARLETT_TEST_TITLE_EXE` to the title executable and `SCARLETT_TEST_COMPANION` to `palmhook_lua.dll` (built from Palmhook with `cargo build --locked --release -p palmhook-lua-mod`); without them it skips. In-game results are recorded in the Palmhook repository's documentation.
++The shared crates' tests (`cargo test` in the Palmhook repository) cover this: companions of versions 1, 2 and 3 tick in order on one frame, the version 2 one's picture and input capture reach the shared state, the version 3 one reads the runtime's description, and shutdown clears both. A WARP test there draws pictures over a cleared buffer and reads back the expected premultiplied blend, with pixels outside the picture unchanged; `modlayer.rs` keeps the same test on our own device (`--features diagnostics`). `crates/scarlett-mods/tests/real_image.rs` (opt-in) maps the real executable with the loader, installs the hook on it and loads the companion, and expects the companion to verify all 1442 profiled wrappers; no title code runs in that test. Set `SCARLETT_TEST_TITLE_EXE` to the title executable and `SCARLETT_TEST_COMPANION` to `palmhook_lua.dll` (built from Palmhook with `cargo build --locked --release -p palmhook-lua-mod`); without them it skips. In-game results are recorded in the Palmhook repository's documentation.

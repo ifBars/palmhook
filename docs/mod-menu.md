@@ -175,7 +175,7 @@ The SDK has no drawing natives yet, so a menu draws its own overlay for now.
 
 ## Every other named native
 
-The SDK includes 1,137 generated layouts, for 1,430 profiled natives in all. The generator uses RDR2 and GTA V signatures and checks them against the cells this build uses. See [Natives](natives.md) for the checks and supported pointer types.
+The SDK includes 1,137 generated layouts, for 1,442 profiled natives in all. The generator uses RDR2 and GTA V signatures and checks them against the cells this build uses. See [Natives](natives.md) for the checks and supported pointer types.
 
 Call generated natives with `invoke`, or use `invoke_with_outputs` to read values written through pointers.
 

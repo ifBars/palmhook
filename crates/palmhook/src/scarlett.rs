@@ -32,8 +32,8 @@ use std::collections::HashMap;
 use std::io::Write as _;
 
 use crate::{
-    EntityRef, GroundHit, ModelHash, Native, NativeBackend, NativeError, OutfitId,
-    PersistentCharacterId, Value, ValueKind, Vector3, WorldPosition,
+    EntityRef, GroundHit, ItemKey, ItemKeyList, ModelHash, Native, NativeBackend, NativeError,
+    OutfitId, PersistentCharacterId, Value, ValueKind, Vector3, WorldPosition,
 };
 
 /// SHA-256 of the executable these layouts belong to.
@@ -553,6 +553,25 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     // _SET_PAUSEMAP_COORDS_WITH_RADIUS(centre, radius, bool): vector at +0x00, a
     // float at +0x10, and +0x18 tested for zero.
     spec!(SetPausemapCoordsWithRadius, 0xB8D738A41F77B3E7, 0x044C3850, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
+    // Outfit collections. A collection handle is read as 4 bytes; an item
+    // key as all 8 (item hash low, variant high); a ped as 16.
+    spec!(RequestOutfitCollection, 0xF3C87E2F9F2FF6B1, 0x03E8F4A0, 0 -> 1, []),
+    spec!(ReleaseOutfitCollection, 0x8D7FC24751107432, 0x03E8EE50, 1 -> 0, [0x00: Arg]),
+    spec!(CopyAppearanceOfPedToOutfitCollection, 0xC4A66B60B1AB2291, 0x03E835F0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(CopyPedBaseOutfitToCollection, 0x01905CE10F8F2159, 0x03E836B0, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(CopyPedOutfitToCollection, 0xB50C7619AE6B8700, 0x03E83710, 3 -> 1, [0x00: Arg, 0x10: Arg]),
+    spec!(InsertOutfitCollectionItem, 0x702229C7017811F7, 0x03E82810, 2 -> 1, [0x00: Arg, 0x08: Arg]),
+    spec!(RemoveOutfitCollectionItem, 0x015459341C6A1F83, 0x03E8F0B0, 2 -> 1, [0x00: Arg, 0x08: Arg]),
+    spec!(RemoveOutfitCollectionItemsWithTag, 0xE046A2B252AF148F, 0x03E8F170, 2 -> 1, [0x00: Arg, 0x08: Arg]),
+    // (collection +0x00, outfit key +0x08 (8 bytes), ped +0x10, flags +0x20).
+    spec!(ForceApplyOutfitFromCollectionToPed, 0x445E49C55E96BD9E, 0x03E84630, 5 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x20: Arg]),
+    spec!(GetActivePerscharOutfitHash, 0x191BF9A5317725A0, 0x03E848E0, 2 -> 1, [0x00: Arg, 0x08: Arg]),
+    spec!(GetHandleOfPerscharOutfit, 0x0E21C2761D0FB0EB, 0x03E85A00, 2 -> 1, [0x00: Arg, 0x08: Arg]),
+    // (collection, &out, flags): the engine (0x3EB2840) stores a new script
+    // array of item keys at out+0x00 and counts by kind at out+0x08..0x18.
+    // Flags bit 0 keeps every item (otherwise some are filtered); scripts
+    // pass 1.
+    spec!(GetElementsOfOutfit, 0x279EBA5C6B88DD2F, 0x03E85370, 3 -> 1, [0x00: Arg, 0x08: Out(0, 3), 0x10: Int(1)]),
     // generated: gen_named_natives.py (begin)
     spec!(ActivateAudioSlowmoMode, 0x45D148872FEFFA2D, 0x04BF0730, 1 -> 0, [0x00: Arg]),
     spec!(ActivatePhysics, 0x0F1DF8CF8EFCEE52, 0x044FBB70, 2 -> 0, [0x00: Arg]),
@@ -1823,8 +1842,49 @@ fn kind_cells(kind: ValueKind) -> usize {
         | ValueKind::PersistentCharacter
         | ValueKind::Vector
         | ValueKind::WorldPosition => 2,
+        // Array pointer and four 32-bit counts.
+        ValueKind::ItemKeys => 3,
         _ => 1,
     }
+}
+
+/// Largest script array of item keys the backend reads.
+const MAX_ITEM_ARRAY: u32 = 256;
+
+/// Copy the item keys out of a script array the engine just created at
+/// `address` (0 when it made none). Layout, from the array helpers
+/// 0xAEB590 (create) and 0x53C7F30 (store): element count u32 at +0x08,
+/// element stride u32 at +0x10, flags at +0x14 (bit 0: plain 8-byte
+/// elements), elements from +0x28. The array is garbage-collected script
+/// memory, so it is read here, during the native call on the same thread.
+fn read_item_keys(address: u64) -> Result<ItemKeyList, NativeError> {
+    let mut list = ItemKeyList::new();
+    if address == 0 {
+        return Ok(list);
+    }
+    if !address.is_multiple_of(8) || address >= 0x0000_8000_0000_0000 {
+        return Err(NativeError::InvalidResult);
+    }
+    let read_u32 = |offset: u64| -> u32 {
+        // SAFETY: `address` is a script array the wrapper just stored; the
+        // header fields lie inside its 0x28-byte header.
+        unsafe {
+            std::ptr::with_exposed_provenance::<u32>((address + offset) as usize).read_unaligned()
+        }
+    };
+    let count = read_u32(0x08);
+    let flags = read_u32(0x14);
+    let stride = if flags & 1 != 0 { 8 } else { read_u32(0x10) };
+    if count > MAX_ITEM_ARRAY || !(8..=64).contains(&stride) {
+        return Err(NativeError::InvalidResult);
+    }
+    for index in 0..u64::from(count) {
+        let at = address + 0x28 + index * u64::from(stride);
+        // SAFETY: inside the array's `count` elements of `stride` bytes.
+        let key = unsafe { std::ptr::with_exposed_provenance::<u64>(at as usize).read_unaligned() };
+        list.push(ItemKey(key));
+    }
+    Ok(list)
 }
 
 pub fn spec(native: Native) -> Option<&'static WrapperSpec> {
@@ -2056,8 +2116,10 @@ impl<I: WrapperInvoker> ScarlettBackend<I> {
                 bytes[at..at + 8].copy_from_slice(&i64::from(v as i32).to_le_bytes())
             }
             Value::Unsigned(v) => bytes[at..at + 8].copy_from_slice(&u64::from(v).to_le_bytes()),
+            // Item keys fill the whole cell.
+            Value::ItemKey(ItemKey(v)) => bytes[at..at + 8].copy_from_slice(&v.to_le_bytes()),
             Value::Float(v) => bytes[at..at + 4].copy_from_slice(&v.to_bits().to_le_bytes()),
-            Value::Unit | Value::Projection(_) | Value::Ground(_) => {
+            Value::Unit | Value::Projection(_) | Value::Ground(_) | Value::ItemKeys(_) => {
                 return Ok(false);
             }
         }
@@ -2126,6 +2188,8 @@ impl<I: WrapperInvoker> ScarlettBackend<I> {
             },
             // Outfit hashes are 32-bit, like the scripts' other hashes.
             ValueKind::Outfit => Value::Outfit(OutfitId(cells[0] as u32)),
+            ValueKind::ItemKey => Value::ItemKey(ItemKey(cells[0])),
+            ValueKind::ItemKeys => Value::ItemKeys(read_item_keys(cells[0])?),
             ValueKind::Projection => return Err(NativeError::InvalidResult),
         })
     }

@@ -16,6 +16,10 @@ pub enum ValueKind {
     Hash,
     /// A ground probe: the ground height and surface normal, if any.
     Ground,
+    /// An outfit item key: item hash (low) and variant hash (high) in one cell.
+    ItemKey,
+    /// Item keys the game writes into a script array (an output only).
+    ItemKeys,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -383,6 +387,33 @@ natives! {
     RegisterHatedTargetsInArea: "PED", "_REGISTER_HATED_TARGETS_IN_AREA", [Entity, Vector, Float, Boolean] -> Unit, mutates;
     SetEntityCoordsAndHeadingNoOffset: "ENTITY", "_SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET", [Entity, Vector, Float, Boolean, Boolean, Float] -> Unit, mutates;
     SetPausemapCoordsWithRadius: "MAP", "_SET_PAUSEMAP_COORDS_WITH_RADIUS", [Vector, Float, Boolean] -> Unit, mutates;
+
+    // Outfit collections: a list of item keys the engine applies to a ped.
+    // Names are community labels (openrage); layouts are from the wrappers
+    // and the scripts' call sites. A collection is a 16-bit handle, -1 when
+    // invalid. Release every collection you request; never release one from
+    // _GET_HANDLE_OF_PERSCHAR_OUTFIT (the character owns it).
+    RequestOutfitCollection: "MISC", "_REQUEST_OUTFIT_COLLECTION", [] -> Int, mutates;
+    ReleaseOutfitCollection: "MISC", "_RELEASE_OUTFIT_COLLECTION", [Int] -> Unit, mutates;
+    // The ped's clothes into a collection (scripts' snapshot before a change).
+    CopyAppearanceOfPedToOutfitCollection: "MISC", "_COPY_APPEARANCE_OF_PED_TO_OUTFIT_COLLECTION", [Entity, Int] -> Boolean, mutates;
+    CopyPedBaseOutfitToCollection: "MISC", "_COPY_PED_BASE_OUTFIT_TO_COLLECTION", [Entity, Int] -> Boolean, mutates;
+    CopyPedOutfitToCollection: "MISC", "_COPY_PED_OUTFIT_TO_COLLECTION", [Entity, Int] -> Boolean, mutates;
+    InsertOutfitCollectionItem: "MISC", "_INSERT_OUTFIT_COLLECTION_ITEM", [Int, ItemKey] -> Boolean, mutates;
+    // Removes every entry with this item hash (low half of the key).
+    RemoveOutfitCollectionItem: "MISC", "_REMOVE_OUTFIT_COLLECTION_ITEM", [Int, Hash] -> Boolean, mutates;
+    // Removes every entry tagged with this category, such as joaat("hats").
+    RemoveOutfitCollectionItemsWithTag: "MISC", "_REMOVE_OUTFIT_COLLECTION_ITEMS_WITH_TAG", [Int, Hash] -> Boolean, mutates;
+    // (collection, outfit key or 0, ped, flags): scripts pass 0 for a built
+    // collection and 142 to re-apply a character's stored outfit.
+    ForceApplyOutfitFromCollectionToPed: "MISC", "_FORCE_APPLY_OUTFIT_FROM_COLLECTION_TO_PED", [Int, ItemKey, Entity, Int] -> Boolean, mutates;
+    // (character name hash, false = current outfit / true = wanted outfit).
+    GetActivePerscharOutfitHash: "PERSCHAR", "_GET_ACTIVE_PERSCHAR_OUTFIT_HASH", [Hash, Boolean] -> Hash;
+    // (character name hash, outfit hash) -> the character's collection, -1 if none.
+    GetHandleOfPerscharOutfit: "PERSCHAR", "_GET_HANDLE_OF_PERSCHAR_OUTFIT", [Hash, Hash] -> Int;
+    // (collection) -> whether it holds items, and the item keys. The engine
+    // writes a new script array; the backend copies it out during the call.
+    GetElementsOfOutfit: "MISC", "_GET_ELEMENTS_OF_OUTFIT", [Int] -> Boolean + [ItemKeys];
     // generated: gen_named_natives.py (begin)
     // Typed from GTA V.
     ActivateAudioSlowmoMode: "AUDIO", "ACTIVATE_AUDIO_SLOWMO_MODE", [Hash] -> Unit, mutates;
@@ -1984,6 +2015,27 @@ pub mod xbox_1_0_2_1 {
             Native::SetEntityCoordsAndHeadingNoOffset,
         ),
         (0xB8D738A41F77B3E7, Native::SetPausemapCoordsWithRadius),
+        (0xF3C87E2F9F2FF6B1, Native::RequestOutfitCollection),
+        (0x8D7FC24751107432, Native::ReleaseOutfitCollection),
+        (
+            0xC4A66B60B1AB2291,
+            Native::CopyAppearanceOfPedToOutfitCollection,
+        ),
+        (0x01905CE10F8F2159, Native::CopyPedBaseOutfitToCollection),
+        (0xB50C7619AE6B8700, Native::CopyPedOutfitToCollection),
+        (0x702229C7017811F7, Native::InsertOutfitCollectionItem),
+        (0x015459341C6A1F83, Native::RemoveOutfitCollectionItem),
+        (
+            0xE046A2B252AF148F,
+            Native::RemoveOutfitCollectionItemsWithTag,
+        ),
+        (
+            0x445E49C55E96BD9E,
+            Native::ForceApplyOutfitFromCollectionToPed,
+        ),
+        (0x191BF9A5317725A0, Native::GetActivePerscharOutfitHash),
+        (0x0E21C2761D0FB0EB, Native::GetHandleOfPerscharOutfit),
+        (0x279EBA5C6B88DD2F, Native::GetElementsOfOutfit),
         // generated: gen_named_natives.py (begin)
         (0x45D148872FEFFA2D, Native::ActivateAudioSlowmoMode),
         (0x0F1DF8CF8EFCEE52, Native::ActivatePhysics),

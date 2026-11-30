@@ -43,6 +43,9 @@ struct FakeTitle {
     deleted: Vec<[u64; 2]>,
     /// Ids REMOVE_BLIP read through its pointer.
     removed_blips: Vec<i32>,
+    /// The script array _GET_ELEMENTS_OF_OUTFIT hands back (a fake header
+    /// and elements, 8-byte aligned), or none.
+    item_array: Option<Vec<u64>>,
 }
 
 fn f32_at(bytes: &[u8], at: usize) -> f32 {
@@ -152,6 +155,23 @@ impl WrapperInvoker for FakeTitle {
                 }
                 results[0] = hit;
             }
+            // _GET_ELEMENTS_OF_OUTFIT(collection, &out, 1): stores the array
+            // pointer at out+0 and bumps a count at out+8.
+            0x03E85370 => {
+                assert_eq!(args[2], 1, "flags: keep every item");
+                let out = std::ptr::with_exposed_provenance_mut::<[u64; 3]>(args[1] as usize);
+                let array = self
+                    .item_array
+                    .as_mut()
+                    .map_or(0, |a| a.as_mut_ptr().expose_provenance() as u64);
+                // SAFETY: the backend put the address of three live scratch
+                // cells here for the length of this call.
+                unsafe { out.write([array, 1, 0]) };
+                results[0] = u64::from(array != 0);
+            }
+            // _INSERT_OUTFIT_COLLECTION_ITEM and _FORCE_APPLY_OUTFIT_FROM_
+            // COLLECTION_TO_PED: recorded in `calls`.
+            0x03E82810 | 0x03E84630 => results[0] = 1,
             // DELETE_PED(&ped): reads the 16-byte handle, then clears it.
             0x04BC9280 => {
                 let ped = std::ptr::with_exposed_provenance_mut::<[u64; 2]>(args[0] as usize);
@@ -763,4 +783,90 @@ fn drive_tasks_send_the_destination_as_one_vector() {
         (15.0, 4.0)
     );
     assert_eq!((i32_at(&straight, 0x40), i32_at(&straight, 0x48)), (3, 1));
+}
+
+/// A fake script array: header (count at +0x08, stride at +0x10, flags at
+/// +0x14) and elements from +0x28.
+fn script_array(keys: &[u64], stride: u32, plain: bool) -> Vec<u64> {
+    let cells = stride as usize / 8;
+    let mut array = vec![0_u64; 5 + keys.len() * cells];
+    array[1] = keys.len() as u64;
+    array[2] = u64::from(stride) | (u64::from(plain) << 32);
+    for (i, key) in keys.iter().enumerate() {
+        array[5 + i * cells] = *key;
+    }
+    array
+}
+
+#[test]
+fn outfit_item_keys_fill_whole_cells_and_come_back_from_the_script_array() {
+    use palmhook::ItemKey;
+    let mut backend = backend(MutationPolicy::Allow);
+    let shirt = ItemKey::new(0x3A52_A2C8, joaat("base"));
+    let boots = ItemKey::new(0xC3A0_87DC, 0x7746_59A2);
+    backend.invoker().item_array = Some(script_array(&[shirt.0, boots.0], 8, true));
+    let mut natives = NativeContext::new(&mut backend);
+    let call = natives
+        .invoke_with_outputs(Native::GetElementsOfOutfit, &[Value::Int(7)])
+        .unwrap();
+    assert_eq!(call.result, Value::Boolean(true));
+    let Value::ItemKeys(list) = call.output(0) else {
+        panic!("{call:?}")
+    };
+    assert_eq!(list.as_slice(), &[shirt, boots]);
+    assert!(!list.truncated());
+
+    // A 16-byte stride (no plain flag) reads the key at the start of each.
+    backend.invoker().item_array = Some(script_array(&[boots.0, shirt.0], 16, false));
+    let mut natives = NativeContext::new(&mut backend);
+    let call = natives
+        .invoke_with_outputs(Native::GetElementsOfOutfit, &[Value::Int(7)])
+        .unwrap();
+    assert_eq!(call.output(0), {
+        let mut l = palmhook::ItemKeyList::new();
+        l.push(boots);
+        l.push(shirt);
+        Value::ItemKeys(l)
+    });
+
+    // No array: false and an empty list.
+    backend.invoker().item_array = None;
+    let mut natives = NativeContext::new(&mut backend);
+    let call = natives
+        .invoke_with_outputs(Native::GetElementsOfOutfit, &[Value::Int(7)])
+        .unwrap();
+    assert_eq!(call.result, Value::Boolean(false));
+    assert_eq!(
+        call.output(0),
+        Value::ItemKeys(palmhook::ItemKeyList::new())
+    );
+
+    // Insert and apply put the key in one full cell; the ped takes 16 bytes.
+    let mut natives = NativeContext::new(&mut backend);
+    let ped = natives.player_ped_id().unwrap();
+    natives
+        .invoke(
+            Native::InsertOutfitCollectionItem,
+            &[Value::Int(7), Value::ItemKey(shirt)],
+        )
+        .unwrap();
+    natives
+        .invoke(
+            Native::ForceApplyOutfitFromCollectionToPed,
+            &[
+                Value::Int(7),
+                Value::ItemKey(ItemKey(0)),
+                Value::Entity(ped),
+                Value::Int(0x80),
+            ],
+        )
+        .unwrap();
+    let calls = &backend.invoker().calls;
+    let insert = calls.iter().find(|c| c.0 == 0x03E82810).unwrap().1;
+    assert_eq!((insert[0], insert[1]), (7, shirt.0));
+    let apply = calls.iter().find(|c| c.0 == 0x03E84630).unwrap().1;
+    assert_eq!(apply[0], 7);
+    assert_eq!(apply[1], 0);
+    assert_eq!([apply[2], apply[3]], JASON_PED);
+    assert_eq!(apply[4], 0x80);
 }
