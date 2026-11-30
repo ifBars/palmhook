@@ -19,8 +19,13 @@ the method recovers them.
 Reads the executable, the private native index and decompiled scripts; writes
 only names, prefixes and hashes.
 
+With `--gta5 <natives.json>`, GTA V names are candidates too. Each name carries its source (in both
+databases, RDR2 only, GTA V only), `--holdout` reports accuracy per source, and `--sources` picks which
+sources may name a native.
+
 usage: python -I infer_native_names.py <exe> <index.json> <scripts dir> <rdr3 natives.json> <out.json>
        python -I infer_native_names.py <exe> <index.json> <scripts dir> <rdr3 natives.json> --holdout 0.2 [--seeds 8]
+       [--gta5 <gta5 natives.json>] [--sources both,rdr,gta]
 """
 import argparse
 import bisect
@@ -240,17 +245,18 @@ def key(name):
 
 
 class Inference:
-    def __init__(self, index, rdr, reads, args):
-        self.index, self.rdr, self.reads, self.args = index, rdr, reads, args
+    def __init__(self, index, db, reads, args):
+        """`db`: name -> (namespace, entry, source), source "both", "rdr" or "gta"."""
+        self.index, self.db, self.reads, self.args = index, db, reads, args
 
     def models(self, hidden):
         """P(read class | type) and P(token class | type), from named natives with one layout."""
         reads_m = collections.defaultdict(collections.Counter)
         tokens_m = collections.defaultdict(collections.Counter)
         for n, e in self.index.items():
-            if n.startswith("_0x") or n in hidden or n not in self.rdr:
+            if n.startswith("_0x") or n in hidden or n not in self.db:
                 continue
-            lays = expected(self.rdr[n][1]["params"], e["cells"])
+            lays = expected(self.db[n][1]["params"], e["cells"])
             if len(lays) != 1:
                 continue
             for t, o in zip(lays[0], observed(self.reads[n], e["cells"])):
@@ -285,7 +291,7 @@ class Inference:
                 best = total if best is None else max(best, total)
         return best
 
-    def solve(self, hidden=frozenset()):
+    def solve(self, hidden=frozenset(), sources=("both", "rdr")):
         """{native: {"window": (lo, hi), "candidates": [(name, namespace, score)]}} for every
         wrapper whose name is unknown (hash-only, or hidden) and lies between two anchors."""
         reads_m, tokens_m = self.models(hidden)
@@ -301,12 +307,13 @@ class Inference:
                 last = key(n)
             cur.append((n, anchor))
         runs.append(cur)
-        by_key = sorted((key(n), n, ns, v) for n, (ns, v) in self.rdr.items() if official(n) and key(n) not in used)
+        by_key = sorted((key(n), n, ns, v, src) for n, (ns, v, src) in self.db.items()
+                        if official(n) and key(n) not in used and src in sources)
         keys = [k for k, *_ in by_key]
         out = {}
         for run in runs:
             anchors = [(i, n) for i, (n, a) in enumerate(run) if a]
-            spaces = {self.rdr[n][0] for _, n in anchors if n in self.rdr}
+            spaces = {self.db[n][0] for _, n in anchors if n in self.db}
             for i, (n, anchor) in enumerate(run):
                 if anchor or not (n.startswith("_0x") or n in hidden):
                     continue
@@ -317,14 +324,23 @@ class Inference:
                 e = self.index[n]
                 obs = observed(self.reads[n], e["cells"])
                 cands = []
-                for k, name, ns, v in by_key[bisect.bisect_right(keys, key(lo)):bisect.bisect_left(keys, key(hi))]:
+                for k, name, ns, v, src in by_key[bisect.bisect_right(keys, key(lo)):bisect.bisect_left(keys, key(hi))]:
                     if spaces and ns not in spaces:
                         continue
                     sc = self.score(v, e, obs, self.args.get(n), reads_m, tokens_m)
                     if sc is not None:
-                        cands.append((name, ns, sc))
+                        cands.append((name, ns, sc, src))
                 out[n] = {"window": (lo, hi), "candidates": sorted(cands, key=lambda c: -c[2])}
         return out
+
+
+def load_names(path):
+    """name -> (namespace, entry) from an alloc8or-format natives.json."""
+    out = {}
+    for ns, items in json.load(open(path, encoding="utf-8")).items():
+        for v in items.values():
+            out.setdefault(v["name"], (ns, v))
+    return out
 
 
 def accepted(results):
@@ -352,32 +368,39 @@ def main():
     ap.add_argument("out", nargs="?")
     ap.add_argument("--holdout", type=float)
     ap.add_argument("--seeds", type=int, default=8)
+    ap.add_argument("--gta5")
+    ap.add_argument("--sources", default="both,rdr")
     args = ap.parse_args()
+    sources = tuple(args.sources.split(","))
     index = json.load(open(args.index, encoding="utf-8"))
-    db = json.load(open(args.rdr3, encoding="utf-8"))
-    rdr = {}
-    for ns, items in db.items():
-        for v in items.values():
-            rdr.setdefault(v["name"], (ns, v))
-    inf = Inference(index, rdr, wrapper_reads(args.exe, index), script_args(args.scripts, index))
+    rdr, gta = load_names(args.rdr3), (load_names(args.gta5) if args.gta5 else {})
+    db = {}
+    for name, (ns, v) in rdr.items():
+        db[name] = (ns, v, "both" if name in gta else "rdr")
+    for name, (ns, v) in gta.items():
+        db.setdefault(name, (ns, v, "gta"))
+    inf = Inference(index, db, wrapper_reads(args.exe, index), script_args(args.scripts, index))
 
     if args.holdout:
-        pool = sorted(n for n in index if official(n) and n in rdr)
-        found = right = 0
+        pool = sorted(n for n in index if official(n) and n in db)
+        found, right = collections.Counter(), collections.Counter()
         for seed in range(1, args.seeds + 1):
             shuffled = pool[:]
             random.Random(seed).shuffle(shuffled)
             hidden = frozenset(shuffled[: int(len(shuffled) * args.holdout)])
-            picks = accepted(inf.solve(hidden))
+            picks = accepted(inf.solve(hidden, sources))
             for n in hidden & picks.keys():
-                found += 1
-                right += key(picks[n]) == key(n)
-        print(f"holdout {args.holdout:.0%} x {args.seeds}: {found} names proposed, {right} right ({right / max(found, 1):.1%})")
+                src = db[picks[n]][2]
+                found[src] += 1
+                right[src] += key(picks[n]) == key(n)
+        total, ok = sum(found.values()), sum(right.values())
+        detail = ", ".join(f"{s}: {right[s]}/{found[s]}" for s in sorted(found))
+        print(f"holdout {args.holdout:.0%} x {args.seeds}: {total} names proposed, {ok} right ({ok / max(total, 1):.1%}); {detail}")
         return
 
-    results = inf.solve()
+    results = inf.solve(sources=sources)
     picks = accepted(results)
-    names, prefixes = {}, {}
+    names, prefixes, windows = {}, {}, {}
     for n, r in sorted(results.items()):
         if not n.startswith("_0x"):
             continue
@@ -387,18 +410,21 @@ def main():
         p = prefix(*r["window"])
         if p:
             prefixes[h] = {"prefix": p, "source": PREFIX_SOURCE}
+        windows[h] = list(r["window"])
     doc = {
         "$comment": "Names for natives the scripts only call by hash. Key: the 64-bit hash. Add an entry only with "
                     "evidence; the explorer shows the source. Generated by tools/infer_native_names.py, which also "
                     "reports its accuracy on known names with --holdout.",
         "names": names,
         "prefixes": prefixes,
+        # The nearest officially named wrappers before and after: the real name sorts between them.
+        "windows": windows,
     }
     if args.out:
         with open(args.out, "w", encoding="utf-8", newline="\n") as f:
             json.dump(doc, f, indent=1, sort_keys=False)
             f.write("\n")
-    print(f"{len(names)} names, {len(prefixes)} prefixes for {sum(n.startswith('_0x') for n in index)} hash-only natives")
+    print(f"{len(names)} names, {len(prefixes)} prefixes, {len(windows)} windows for {sum(n.startswith('_0x') for n in index)} hash-only natives")
 
 
 if __name__ == "__main__":

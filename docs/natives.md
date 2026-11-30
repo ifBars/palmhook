@@ -17,7 +17,21 @@ The scripts call 4,989 of the build's 6,798 natives by hash alone. This build's 
 - **Wrapper order.** Within each source file, the wrappers sit alphabetically by their real names. An unnamed wrapper's name sorts between its nearest neighbours with official names (names without a leading underscore; community names with one are guesses). When those neighbours share a prefix, the unnamed name starts with it. That gives 1,874 hash-only natives a known start, such as `GET_PED_` or `SET_VEHICLE_`.
 - **Probable names.** `tools/infer_native_names.py` proposes a full name only when exactly one RDR2 native fits all of these tests and no other wrapper gets the same name: it sorts inside the window, belongs to the window's namespace, fits the argument and result cells, matches how the wrapper reads each cell (float loads, bool tests, 8-byte pointer loads, 16-byte handle and vector loads), and matches what the scripts pass (addresses only to pointers, no small integer literals to strings or handles). This names 105 natives.
 
-On natives whose names are known, the tool recovers hidden names 97.0% of the time (480 of 495 proposals over eight runs that each hide a fifth of the RDR2-named natives; `--holdout 0.2`). That test cannot cover natives this build added or dropped, so expect real accuracy to be somewhat lower. Most hash-only natives have no RDR2 counterpart and so get no name. The native explorer shows these names and prefixes with their source. The SDK catalog does not use them.
+On natives whose names are known, the tool recovers hidden names 97.0% of the time (480 of 495 proposals over eight runs that each hide a fifth of the RDR2-named natives; `--holdout 0.2`). That test cannot cover natives this build added or dropped, so expect real accuracy to be somewhat lower. Most hash-only natives have no RDR2 counterpart and so get no name from this tool.
+
+Other projects name these natives too. `tools/merge_native_names.py` adds their proposals to the explorer, but checks each against the wrapper order first: an official-style name (no leading underscore) is kept only if it sorts inside the native's window, because a name outside it cannot be right. Of the names checked this way, about 95% of [openrage](https://github.com/ragetools/openrage)'s fit their window and 81% of the [scripthook-vi native database](https://github.com/modpapi/scripthook-vi)'s inferred ones do. Palmhook's own name wins where there is one; otherwise a name two projects agree on goes first, and other names that fit are listed as alternatives. A native with no such name may get a community label (leading underscore) that describes what it seems to do. A label is not the game's name and the order cannot check it.
+
+The explorer now shows, for the 4,989 hash-only natives:
+
+| | Natives |
+| --- | --- |
+| A probable name: Palmhook's own | 105 |
+| A probable name from another project, agreed by two | 76 |
+| A probable name from one other project | 371 |
+| A community label only | 2,325 |
+| Only the order window or nothing | 2,112 |
+
+Every name and label shows its project, the project's confidence and the commit it was read from. Treat names from other projects as leads: they fit the order, but only Palmhook's own carry a measured accuracy. Every native with named neighbours on both sides also shows the two names its real name sorts between. The SDK catalog uses none of these names.
 
 ## Two ways to call
 

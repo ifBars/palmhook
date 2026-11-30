@@ -56,7 +56,7 @@ function matcher(): (row: Row) => boolean {
   }
   const terms = text.toLowerCase().split(/\s+/);
   return (row) => {
-    const haystack = `${row.n} ${row.dn ?? ""} ${row.np ?? ""} ${row.h} ${row.r ?? ""} ${row.ns} ${row.s?.op ?? ""} ${row.un ? "unnamed" : ""}`.toLowerCase();
+    const haystack = `${row.n} ${row.dn ?? ""} ${row.lb ?? ""} ${(row.alt ?? []).map((a) => a[0]).join(" ")} ${row.np ?? ""} ${row.h} ${row.r ?? ""} ${row.ns} ${row.s?.op ?? ""} ${row.un ? "unnamed" : ""}`.toLowerCase();
     return terms.every((term) => haystack.includes(term.replace(/^0x0*/, "0x")) || haystack.includes(term));
   };
 }
@@ -95,11 +95,12 @@ function refilter() {
 
 /** Sort key: named first, then unnamed by hash. */
 function listName(row: Row) {
-  return row.dn ?? (row.un ? `~${row.h}` : row.n);
+  return row.dn ?? (row.un ? `~${row.lb ?? row.h}` : row.n);
 }
 
 function rowLabel(row: Row) {
   if (row.dn) return `<code>${row.dn}</code>`;
+  if (row.un && row.lb) return `<span class="nx-unnamed" title="A community label, not the game's name">label</span><code class="nx-dim">${row.lb}</code>`;
   if (row.un) return `<span class="nx-unnamed">unnamed</span><code class="nx-dim">${row.h}</code>`;
   return `<code>${row.n}</code>`;
 }
@@ -251,6 +252,15 @@ function usage(row: Row) {
 function nameNote(row: Row) {
   if (!row.un) return "";
   const named = row.dn ? `Named by ${row.dns}. ` : "";
+  const others = row.alt?.length
+    ? ` Other proposed names that also fit the wrapper order: ${row.alt.map((a) => `<code>${a[0]}</code> (${a[1]})`).join("; ")}.`
+    : "";
+  const label = !row.dn && row.lb
+    ? ` Community label <code>${row.lb}</code> from ${row.lbs}: it describes what the native seems to do and is not the game's name.`
+    : "";
+  const between = row.win
+    ? ` Its real name sorts between <code>${row.win[0]}</code> and <code>${row.win[1]}</code>, the nearest named wrappers before and after it.`
+    : "";
   const start = row.np
     ? ` Its real name starts with <code>${row.np}</code>: wrappers are laid out alphabetically by name, and this one sits between two named neighbours that share that prefix.`
     : "";
@@ -259,7 +269,7 @@ function nameNote(row: Row) {
     : row.ns === "UNNAMED"
       ? " Its neighbouring wrappers do not agree on a namespace."
       : "";
-  return `<p class="nx-note">${named}The scripts call this native only by hash, so it has no recorded name. Hashes cannot be reversed into names.${start}${ns}</p>`;
+  return `<p class="nx-note">${named}The scripts call this native only by hash, so it has no recorded name. Hashes cannot be reversed into names.${label}${between}${start}${others}${ns}</p>`;
 }
 
 /** How show() records the selection: a new history entry (clicks), the current one (arrow keys, page load), or none (Back and Forward). */
@@ -274,10 +284,10 @@ function show(hash: string | null, scroll = false, record: HistoryMode = "push")
     return;
   }
   selected = row.h;
-  document.title = `${row.dn ?? (row.un ? row.h : row.n)} · Native explorer · Palmhook`;
+  document.title = `${row.dn ?? (row.un ? (row.lb ?? row.h) : row.n)} · Native explorer · Palmhook`;
   detail.innerHTML = `
     <p class="nx-meta"><span>${row.ns}${row.nsi ? " (inferred)" : ""}</span>${row.dc && !row.un ? `<span title="The decompiler's class for this native">decompiler: ${row.dc}</span>` : ""}</p>
-    <h2 class="nx-name">${row.dn ?? (row.un ? "Unnamed native" : row.n)}</h2>
+    <h2 class="nx-name">${row.dn ?? (row.un ? (row.lb ? `${row.lb} <small class="nx-dim">label</small>` : "Unnamed native") : row.n)}</h2>
     ${nameNote(row)}
     <p class="nx-ids"><button type="button" class="nx-copy" data-copy="${row.h}" title="Copy hash"><code>${row.h}</code></button>${row.r ? `<span>RVA <code>${row.r}</code></span>` : ""}<a href="#${row.h}" class="nx-link" data-copy-link>Copy link</a></p>
     ${row.s || row.a !== undefined ? `<pre class="code nx-decl"><code>${highlight(declaration(row), "rust")}</code></pre>` : ""}

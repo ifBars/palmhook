@@ -58,7 +58,7 @@ Include the check output in the pull request.
 
 ### Names for hash-only natives
 
-`tools/infer_native_names.py <exe> <index.json> <scripts dir> <rdr3 natives.json> website/native-names.json` regenerates the explorer's probable names and name prefixes (see [Natives](docs/natives.md#natives-known-only-by-hash)). Run it with `--holdout 0.2` instead of an output path to measure its accuracy on known names, and include that line in the pull request. A name you find another way belongs in the same file with your evidence as its `source`.
+`tools/infer_native_names.py <exe> <index.json> <scripts dir> <rdr3 natives.json> website/native-names.json` regenerates the explorer's probable names and name prefixes (see [Natives](docs/natives.md#natives-known-only-by-hash)). Run it with `--holdout 0.2` instead of an output path to measure its accuracy on known names, and include that line in the pull request. A name you find another way belongs in the same file with your evidence as its `source`. Then run `tools/merge_native_names.py website/native-names.json --openrage <natives-gta6-merged.json> <commit> --shvi <natives.json> <commit>` to add other projects' window-checked names and labels; it records each project's commit, so update the attribution in `NOTICE.md` if you read a newer one.
 
 ## Code style
 

@@ -40,6 +40,10 @@ export type Row = {
   dn?: string; // display name for an unnamed native
   dns?: string; // where `dn` comes from
   np?: string; // proven start of the real name for an unnamed native, e.g. "GET_PED_"
+  alt?: [name: string, source: string][]; // other proposed names that also fit the wrapper order
+  lb?: string; // community label describing an unnamed native (not a Rockstar name)
+  lbs?: string; // where `lb` comes from
+  win?: [before: string, after: string]; // nearest officially named wrappers: the real name sorts between them
   nsi?: 1; // namespace inferred from neighbouring wrappers
   s?: {
     op: string;
@@ -181,10 +185,24 @@ export function buildExplorer(
       : { h: hash, n: `_${hash}`, ns: "UNNAMED", un: 1 });
   }
   if (namesPath && existsSync(namesPath)) {
+    type Proposal = { name: string; source: string; agrees?: string[]; alternatives?: Proposal[] };
     const file = JSON.parse(readFileSync(namesPath, "utf8")) as {
-      names: Record<string, { name: string; source: string }>;
+      names: Record<string, Proposal>;
       prefixes?: Record<string, { prefix: string; source: string }>;
+      labels?: Record<string, { label: string; source: string }>;
+      windows?: Record<string, [string, string]>;
     };
+    for (const [hash, window] of Object.entries(file.windows ?? {})) {
+      const row = rows.get(hash.toUpperCase().replace(/^0X/, "0x"));
+      if (row?.un && window.length === 2) row.win = [window[0], window[1]];
+    }
+    for (const [hash, entry] of Object.entries(file.labels ?? {})) {
+      const row = rows.get(hash.toUpperCase().replace(/^0X/, "0x"));
+      if (row?.un && entry.label && entry.source) {
+        row.lb = entry.label;
+        row.lbs = entry.source;
+      }
+    }
     for (const [hash, entry] of Object.entries(file.prefixes ?? {})) {
       const row = rows.get(hash.toUpperCase().replace(/^0X/, "0x"));
       if (row?.un && entry.prefix) row.np = entry.prefix;
@@ -193,12 +211,13 @@ export function buildExplorer(
       const row = rows.get(hash.toUpperCase().replace(/^0X/, "0x"));
       if (row?.un && entry.name && entry.source) {
         row.dn = entry.name;
-        row.dns = entry.source;
+        row.dns = entry.agrees?.length ? `${entry.source}. Also proposed by ${entry.agrees.join(" and ")}` : entry.source;
+        if (entry.alternatives?.length) row.alt = entry.alternatives.map((a) => [a.name, a.source]);
       }
     }
   }
   inferNamespaces(rows);
-  const label = (r: Row) => (r.un && !r.dn ? "~" : "") + (r.dn ?? r.n);
+  const label = (r: Row) => (r.un && !r.dn ? "~" : "") + (r.dn ?? r.lb ?? r.n);
   const sorted = [...rows.values()].sort((x, y) => x.ns.localeCompare(y.ns) || label(x).localeCompare(label(y)));
   return {
     executable: "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",

@@ -71,7 +71,7 @@ describe.skipIf(!built)("published site", () => {
 
   test("the native explorer ships all public identifiers and keeps local evidence private", () => {
     const identifiers: NativeIdentifiers = JSON.parse(readFileSync(join(import.meta.dir, "native-identifiers.json"), "utf8"));
-    const { names, prefixes = {} } = JSON.parse(readFileSync(join(import.meta.dir, "native-names.json"), "utf8"));
+    const { names, prefixes = {}, labels = {}, windows = {} } = JSON.parse(readFileSync(join(import.meta.dir, "native-names.json"), "utf8"));
     const data: Explorer = JSON.parse(readFileSync(join(dist, "natives.json"), "utf8"));
     const byHash = new Map(data.rows.map((row) => [row.h, row]));
     expect(data.sources).toMatchObject({ index: 0, emulated: 0 });
@@ -92,8 +92,18 @@ describe.skipIf(!built)("published site", () => {
           ? { h: hash, ns: identity[0], n: identity[1] }
           : {
               h: hash, ns: "UNNAMED", n: `_${hash}`, un: 1,
-              ...(alias ? { dn: alias.name, dns: alias.source } : {}),
+              ...(alias
+                ? {
+                    dn: alias.name,
+                    dns: alias.agrees?.length ? `${alias.source}. Also proposed by ${alias.agrees.join(" and ")}` : alias.source,
+                    ...(alias.alternatives?.length
+                      ? { alt: alias.alternatives.map((a: { name: string; source: string }) => [a.name, a.source]) }
+                      : {}),
+                  }
+                : {}),
               ...(prefixes[hash] ? { np: prefixes[hash].prefix } : {}),
+              ...(labels[hash] ? { lb: labels[hash].label, lbs: labels[hash].source } : {}),
+              ...(windows[hash] ? { win: windows[hash] } : {}),
             });
       }
     }
