@@ -49,7 +49,7 @@ Then reproduce the problem once, and close the game.
 | `result_cells` | The cells the wrapper wrote |
 | `status` | `ok`, or `error` with the reason in `error` |
 
-Calls refused before the game is reached (wrapper not verified, mutation off) appear with `status: error` and no cells. Calls rejected by the SDK's argument checks never reach the backend and are not traced.
+Calls refused before the game is reached (wrapper not verified, mutation off, a native on the hazard list) appear with `status: error` and no cells. Calls rejected by the SDK's argument checks never reach the backend and are not traced.
 
 The trace writes and flushes one line per call, so it slows the game down; turn it on only to capture a problem. It stops after 10,000 lines unless you set `PALMHOOK_TRACE_NATIVES_MAX`. The mod menu calls some natives every frame (density options), so the limit fills quickly; reproduce soon after loading.
 
@@ -69,4 +69,5 @@ Try the call with `VI_COMPANION_MUTATION=1`. Without it every state-changing nat
 
 - Check that `verified_wrappers` in the menu receipt is 1430 and `failed_wrappers` is 0. Fewer means the runtime or game build differs; file a bug report instead.
 - For generated natives (no typed helper), the argument types come from RDR2 and may not mean the same thing here. That is worth reporting, with what you tried.
-- Search the existing issues for the native's name.
+- Search the existing issues for the native's name, and check [In-game notes](in-game-notes.md) for natives already known to crash or misbehave.
+- If the game crashes, the trace's last line is usually the culprit. Include the runtime's crash log lines (exception code and address). To probe many natives in one run, use the [native probe](../examples/lua/native-probe/README.md).

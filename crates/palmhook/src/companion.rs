@@ -545,7 +545,12 @@ fn start(
     } else {
         MutationPolicy::Deny
     };
+    let allow_hazards = crate::hazards::allowed_from_env();
+    if allow_hazards {
+        host.log_info("PALMHOOK_ALLOW_HAZARDS=1: natives known to crash the game will run");
+    }
     let backend = ScarlettBackend::new(HostInvoker(raw), verified, policy)
+        .with_hazards_allowed(allow_hazards)
         .with_trace(NativeTrace::from_env());
     let game_mod = match std::panic::catch_unwind(make) {
         Ok(game_mod) => game_mod,

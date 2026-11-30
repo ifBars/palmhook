@@ -1,0 +1,20 @@
+{
+  "hazards": [
+    {
+      "native": "GET_CLOSEST_VEHICLE",
+      "hash": "0xC9BAE7E4AD0BA2FC",
+      "kind": "crash",
+      "summary": "crashed the game (access violation inside the native)",
+      "evidence": "Called from a Lua tick as (player position, 45.0, 0, 70); the title stopped with an access violation reading 0x8 in the filter the native runs on each candidate vehicle (run smoke1, 2026-11-30). Static reading: the filter looks up data keyed by a field of the vehicle and dereferences the result without a null check, so it depends on the vehicles nearby. No flag value is known to avoid it. Use CREATE_ITEMSET with _GET_ENTITIES_NEAR_POINT (class 2) instead.",
+      "observed_on": "VIctory-NVIDIA v2026.11.29.05, Xbox 1.0.2.1"
+    },
+    {
+      "native": "IS_PED_BEING_ARRESTED",
+      "hash": "0xBA0129776F5F60C5",
+      "kind": "misbehaves",
+      "summary": "always returns false",
+      "evidence": "The wrapper resolves the ped and then writes a constant 0 (disassembly). Use IS_PED_CUFFED or _IS_PED_ARRESTING_ANY_PED on the officer instead.",
+      "observed_on": "Xbox 1.0.2.1 (static)"
+    }
+  ]
+}

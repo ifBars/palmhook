@@ -110,6 +110,8 @@ A native function is present only when the active backend supports it on this bu
 
 `vi.player_ped()` returns the player's entity handle or `nil`. Pass that handle directly to natives that accept an entity. Use `vi.mutation` to check whether the runtime started with `VI_COMPANION_MUTATION=1`. Calls to state-changing natives fail without that setting.
 
+Natives that crashed the game in testing, such as `GET_CLOSEST_VEHICLE`, raise an error instead unless the runtime started with `PALMHOOK_ALLOW_HAZARDS=1`. `vi.signature` ends with a `-- hazard:` note for each native on that list. [In-game notes](in-game-notes.md) has the list and what other natives did in play.
+
 The terminal preview exposes the subset below using demo data. There, `vi.entity` and `vi.character` are the handles provided by the preview backend.
 
 | Call | Returns |

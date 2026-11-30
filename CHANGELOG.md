@@ -7,15 +7,26 @@
 - The VIctory-NVIDIA adapter targets v2026.11.28.03 (`f4608f0`), which is v2026.11.28.01 plus an optional mouse-and-keyboard mode. Keys a mod captures are also kept from that mode. Setup now recognizes that release's `victory.exe`. v2026.11.29.01 is not supported: it has many reports of crashes and stalls upstream.
 - The VIctory-NVIDIA install guide warns that VIctory-NVIDIA's own `%LOCALAPPDATA%\victory\mods` folder is not Palmhook's.
 
+### SDK (`palmhook`)
+
+- `palmhook::hazards` lists natives that crashed the game or misbehaved in play, with the evidence (also in `docs/native-hazards.json`). The backend refuses a crashing one with the new `NativeError::Hazard` unless the runtime starts with `PALMHOOK_ALLOW_HAZARDS=1`. The first entries: `GET_CLOSEST_VEHICLE` crashed the game, and `IS_PED_BEING_ARRESTED` always returns false. The mod menu's **Into the nearest vehicle** uses `GET_CLOSEST_VEHICLE`, so it is refused too.
+- `TASK_VEHICLE_DRIVE_TO_DESTINATION` and `TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT` now take the destination as a vector. The generated layouts used RDR2's separate x, y and z, which put y in the vector's z and shifted every later argument. They are now written by hand (281 hand-written, 1,149 generated).
+
 ### Lua
 
 - Mods can draw HUDs in the mod menu's style: `vi.draw_rect` (fills, gradients, rounded corners), `vi.draw_label` (the game's condensed display face or Segoe UI, with size, colour, alignment, shadow and letter spacing), `vi.measure_text` and `vi.draw_keycap` (key prompts). Everything a mod draws in a tick goes into the one overlay picture in call order. The fonts are read from Windows at run time; without them text falls back to the bitmap font.
 - `vi.show_menu` is drawn in the mod menu's style in the top right corner (title, rows, white selected row, item counter and key prompts) instead of the bitmap list. Its Lua API is unchanged.
 - Mods can be played on a controller. `vi.pad` holds the XInput button bits (plus `LT` and `RT` for the triggers), `vi.pad_down` and `vi.pad_pressed` read any connected pad by bit, name or combination such as `"RB+LEFT"`, `vi.capture_pad` keeps buttons from the game alongside `vi.capture_keys`, and `vi.input_device()` says whether the player last used the pad or the keyboard. Empty pad slots are polled once a second.
-- `vi.draw_keycap(x, y, label, { pad = true })` draws controller buttons: coloured A, B, X and Y discs, bumper, trigger, START and BACK caps, sticks, and a D-pad with one arm lit.
+- `vi.draw_keycap(x, y, label, { pad = true })` draws controller buttons: white A, B, X and Y discs like the game's prompts (`colors = true` for the controller's colours), bumper, trigger, START and BACK caps, sticks, and a D-pad with one arm lit.
 - Lua menus work on a controller: RB + D-pad left toggles them (`PALMHOOK_LUA_MENU_PAD` changes it), the D-pad, A and B navigate and are kept from the game while a menu is open, and the menu's prompts switch to A and B after the pad is used.
 - `vi.draw_text` and the bitmap fallback draw Latin-1 letters such as `é` and `·` instead of `?`.
 - Mods can keep data between runs: `vi.save(name, text)`, `vi.load(name)` and `vi.remove(name)` work on small files in the mod's own folder, `lua-data/<mod id>` beside the Lua mods folder. Names are plain file names, a file holds at most 1 MiB, and a mod keeps at most 32 files.
+- `vi.signature` ends with a `-- hazard:` note for natives on the hazard list.
+- New example `examples/lua/native-probe`: calls every read-only native once, one per tick, logs each call a tick before making it, and resumes past a crash with `vi.save` and `vi.load` where the host has them.
+
+### Docs
+
+- New [In-game notes](docs/in-game-notes.md): what natives did in a police mod's unattended runs on VIctory-NVIDIA v2026.11.29.05, including item-set discovery, relationship groups, wanted level, hands-up, cuffs, seating, temporary vehicle actions and fleeing.
 
 ### Native explorer
 

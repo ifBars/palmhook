@@ -16,6 +16,7 @@ Not using VIctory? [Open a request for your runtime](install/request-a-runtime.m
 
 - [Your first mod](first-mod.md): build `hello-mod`, which shows your position and health and heals on F6.
 - [Natives](natives.md): how natives are named, typed, verified and generated, and their limits.
+- [In-game notes](in-game-notes.md): what natives did in play, and the natives that crash or misbehave.
 - [Reference data](reference-data.md) and the [hash reference](hash-reference.md): named hashes for weapons, loadouts, weather and characters.
 - [Companion ABI](companion-abi.md): the C interface, for other languages.
 - [Lua](lua.md): install a script, read player data and draw an overlay.

@@ -365,6 +365,10 @@ natives! {
     // Natives that write through pointers to script memory
     // Probe down from a point for the ground height and surface normal.
     GetGroundZAndNormalFor3dCoord: "MISC", "GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD", [Vector] -> Ground;
+    // Vehicle tasks the generator typed from RDR2's separate x, y and z. The
+    // wrappers load the destination as one 16-byte vector at +0x20.
+    TaskVehicleDriveToDestination: "TASK", "TASK_VEHICLE_DRIVE_TO_DESTINATION", [Entity, Entity, Vector, Float, Int, Int, Float, Float, Boolean, Boolean] -> Unit, mutates;
+    TaskVehicleDriveStraightToPoint: "TASK", "TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT", [Entity, Entity, Vector, Float, Float, Int, Boolean] -> Unit, mutates;
     // generated: gen_named_natives.py (begin)
     // Typed from GTA V.
     ActivateAudioSlowmoMode: "AUDIO", "ACTIVATE_AUDIO_SLOWMO_MODE", [Hash] -> Unit, mutates;
@@ -1177,8 +1181,6 @@ natives! {
     TaskUseNearestScenarioToCoordWarp: "TASK", "TASK_USE_NEAREST_SCENARIO_TO_COORD_WARP", [Entity, Vector, Float, Int, Boolean, Boolean, Boolean, Boolean] -> Unit, mutates;
     TaskVehicleAimAtCoord: "TASK", "TASK_VEHICLE_AIM_AT_COORD", [Entity, Vector] -> Unit, mutates;
     TaskVehicleAimAtPed: "TASK", "TASK_VEHICLE_AIM_AT_PED", [Entity, Entity] -> Unit, mutates;
-    TaskVehicleDriveStraightToPoint: "TASK", "TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT", [Entity, Entity, Float, Float, Float, Float, Float, Int] -> Unit, mutates;
-    TaskVehicleDriveToDestination: "TASK", "TASK_VEHICLE_DRIVE_TO_DESTINATION", [Entity, Entity, Float, Float, Float, Float, Int, Int, Float, Float, Boolean] -> Unit, mutates;
     // Typed from RDR2, last 2 parameters dropped.
     TaskVehicleEscort: "TASK", "TASK_VEHICLE_ESCORT", [Entity, Entity, Entity, Int, Float, Int, Float] -> Unit, mutates;
     // Typed from RDR2, layout chosen by the wrapper's reads.
@@ -1961,6 +1963,8 @@ pub mod xbox_1_0_2_1 {
         (0x7A22D9359FD97A42, Native::GetFinalRenderedCamRot),
         (0x708270F8E4E5C4CA, Native::GetWantedLevelThreshold),
         (0x9CE61954D5D63565, Native::GetGroundZAndNormalFor3dCoord),
+        (0xEBCABA7C80DBE5F2, Native::TaskVehicleDriveToDestination),
+        (0x69A0F5D6F7600D04, Native::TaskVehicleDriveStraightToPoint),
         // generated: gen_named_natives.py (begin)
         (0x45D148872FEFFA2D, Native::ActivateAudioSlowmoMode),
         (0x0F1DF8CF8EFCEE52, Native::ActivatePhysics),
@@ -2853,8 +2857,6 @@ pub mod xbox_1_0_2_1 {
         ),
         (0x07BB43F0BB83E161, Native::TaskVehicleAimAtCoord),
         (0xD4F74F681BE77AA6, Native::TaskVehicleAimAtPed),
-        (0x69A0F5D6F7600D04, Native::TaskVehicleDriveStraightToPoint),
-        (0xEBCABA7C80DBE5F2, Native::TaskVehicleDriveToDestination),
         (0xA0CFDBFFF0591B48, Native::TaskVehicleEscort),
         (0xC3101D11E6A5114E, Native::TaskVehicleGotoNavmesh),
         (0x10C943219A6BD81F, Native::TaskVehicleMission),

@@ -499,6 +499,17 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     // script calls pass the normal at an even local. The result cell is the
     // hit flag (`movzx`). A non-finite position returns 0 and writes nothing.
     spec!(GetGroundZAndNormalFor3dCoord, 0x9CE61954D5D63565, 0x03E85910, 4 -> 1, [0x00: Arg, 0x10: Out(0, 1), 0x18: Out(2, 2)]),
+    // Vehicle tasks, first generated with RDR2's separate x, y and z, which put
+    // y in the vector's z lane and shifted every later argument by a cell.
+    // TASK_VEHICLE_DRIVE_TO_DESTINATION(driver, vehicle, destination, speed,
+    // driving flags, mode, stop range, second range, bool, bool): the wrapper
+    // loads a 16-byte vector at +0x20, floats at +0x30/+0x48/+0x50, ints at
+    // +0x38/+0x40, and tests +0x58 and +0x60 for zero.
+    spec!(TaskVehicleDriveToDestination, 0xEBCABA7C80DBE5F2, 0x044C9250, 13 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg, 0x58: Arg, 0x60: Arg]),
+    // TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT(driver, vehicle, target, speed,
+    // float, int, bool): vector at +0x20, floats at +0x30/+0x38, an int at
+    // +0x40, and +0x48 tested for zero.
+    spec!(TaskVehicleDriveStraightToPoint, 0x69A0F5D6F7600D04, 0x044C9390, 10 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg]),
     // generated: gen_named_natives.py (begin)
     spec!(ActivateAudioSlowmoMode, 0x45D148872FEFFA2D, 0x04BF0730, 1 -> 0, [0x00: Arg]),
     spec!(ActivatePhysics, 0x0F1DF8CF8EFCEE52, 0x044FBB70, 2 -> 0, [0x00: Arg]),
@@ -1220,8 +1231,6 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(TaskUseNearestScenarioToCoordWarp, 0xC094893CA71D1F0D, 0x044C8A30, 10 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg]),
     spec!(TaskVehicleAimAtCoord, 0x07BB43F0BB83E161, 0x044CBF90, 4 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(TaskVehicleAimAtPed, 0xD4F74F681BE77AA6, 0x044CC000, 4 -> 0, [0x00: Arg, 0x10: Arg]),
-    spec!(TaskVehicleDriveStraightToPoint, 0x69A0F5D6F7600D04, 0x044C9390, 10 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg]),
-    spec!(TaskVehicleDriveToDestination, 0xEBCABA7C80DBE5F2, 0x044C9250, 13 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg, 0x58: Arg, 0x60: Arg]),
     spec!(TaskVehicleEscort, 0xA0CFDBFFF0591B48, 0x044C9520, 10 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg]),
     spec!(TaskVehicleGotoNavmesh, 0xC3101D11E6A5114E, 0x044C9870, 9 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg]),
     spec!(TaskVehicleMission, 0x10C943219A6BD81F, 0x044C9B40, 12 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg, 0x58: Arg]),
@@ -1858,6 +1867,8 @@ pub struct ScarlettBackend<I> {
     /// Natives whose wrappers passed [`wrapper_matches`] in this process.
     verified: Vec<Native>,
     mutation: MutationPolicy,
+    /// Call natives listed as crashing in [`crate::hazards::HAZARDS`].
+    allow_hazards: bool,
     entities: Handles,
     characters: Handles,
     trace: Option<NativeTrace>,
@@ -1870,6 +1881,7 @@ impl<I: WrapperInvoker> ScarlettBackend<I> {
             invoker,
             verified,
             mutation,
+            allow_hazards: false,
             entities: Handles::default(),
             characters: Handles::default(),
             trace: None,
@@ -1885,6 +1897,14 @@ impl<I: WrapperInvoker> ScarlettBackend<I> {
 
     pub fn set_mutation(&mut self, mutation: MutationPolicy) {
         self.mutation = mutation;
+    }
+
+    /// Let natives that crashed the game in testing run anyway
+    /// ([`crate::hazards`]). Off by default: they fail with
+    /// [`NativeError::Hazard`] before the wrapper is called.
+    pub fn with_hazards_allowed(mut self, allow: bool) -> Self {
+        self.allow_hazards = allow;
+        self
     }
 
     /// Forget every handle, after a load, a switch or a session reset. Old
@@ -2152,6 +2172,12 @@ impl<I: WrapperInvoker> ScarlettBackend<I> {
         if native.info().mutates && self.mutation != MutationPolicy::Allow {
             return Err(NativeError::MutationDisabled(native));
         }
+        if !self.allow_hazards
+            && crate::hazards::hazard(native)
+                .is_some_and(|hazard| hazard.kind == crate::hazards::HazardKind::Crash)
+        {
+            return Err(NativeError::Hazard(native));
+        }
         // Fresh zeroed scratch for every call. Its address is exposed to the
         // wrapper, which writes through it before `call` returns.
         let mut scratch = Scratch([0; SCRATCH_CELLS]);
@@ -2223,7 +2249,7 @@ struct CallCells {
 /// ```
 ///
 /// Calls refused before the wrapper runs (wrapper not verified, mutation
-/// off) have no cells. Calls the [`NativeContext`](crate::NativeContext)
+/// off, a known crash) have no cells. Calls the [`NativeContext`](crate::NativeContext)
 /// rejects (wrong argument types, unsupported native) never reach the
 /// backend and are not traced. Every line is flushed at once, so the trace
 /// survives a crash; that costs a file write per call, so turn it on only to
@@ -2282,7 +2308,7 @@ impl NativeTrace {
     }
 }
 
-fn json_string(text: &str) -> String {
+pub(crate) fn json_string(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
     for c in text.chars() {
