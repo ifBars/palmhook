@@ -2067,6 +2067,119 @@ function natives.TASK_VEHICLE_DRIVE_TO_DESTINATION(entity, entity2, vector, numb
 ---@param flag boolean
 function natives.TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT(entity, entity2, vector, number, number2, value, flag) end
 
+---GRAPHICS · ADD_VEG_MODIFIER_SPHERE · `0xA88BA18B05AF086D`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param vector vec3
+---@param number number
+---@param value integer
+---@param value2 integer
+---@param entity Entity?
+---@return integer
+function natives.ADD_VEG_MODIFIER_SPHERE(vector, number, value, value2, entity) end
+
+---ENTITY · CREATE_MODEL_HIDE · `0x04C3BBD9F967B74C`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param vector vec3
+---@param number number
+---@param hash integer|string
+---@param flag boolean
+---@param flag2 boolean
+function natives.CREATE_MODEL_HIDE(vector, number, hash, flag, flag2) end
+
+---ENTITY · HAS_ENTITY_CLEAR_LOS_TO_COORD · `0x394591B3F36240B7`
+---Reads the game.
+---@param entity Entity?
+---@param vector vec3
+---@param flag boolean
+---@param flag2 boolean
+---@return boolean
+function natives.HAS_ENTITY_CLEAR_LOS_TO_COORD(entity, vector, flag, flag2) end
+
+---MISC · IS_POSITION_OCCUPIED · `0xBC7CEFEA7DA35C12`
+---Reads the game.
+---@param vector vec3
+---@param number number
+---@param flag boolean
+---@param flag2 boolean
+---@param flag3 boolean
+---@param flag4 boolean
+---@param flag5 boolean
+---@param entity Entity?
+---@param flag6 boolean
+---@return boolean
+function natives.IS_POSITION_OCCUPIED(vector, number, flag, flag2, flag3, flag4, flag5, entity, flag6) end
+
+---CAMERA · SET_CAM_COORD · `0x611B6219061182BE`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param value integer
+---@param vector vec3
+---@param flag boolean
+function natives.SET_CAM_COORD(value, vector, flag) end
+
+---CAMERA · SET_CAM_ROT · `0xF52878E69C20597E`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param value integer
+---@param vector vec3
+---@param value2 integer
+---@param flag boolean
+function natives.SET_CAM_ROT(value, vector, value2, flag) end
+
+---AUDIO · SET_POSITION_FOR_NULL_CONV_PED · `0x0D0F4AF9CC1C3939`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param value integer
+---@param value2 integer
+---@param vector vec3
+function natives.SET_POSITION_FOR_NULL_CONV_PED(value, value2, vector) end
+
+---PED · SPAWNPOINTS_START_SEARCH · `0x6F52AD9BD206FC73`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param vector vec3
+---@param number number
+---@param number2 number
+---@param value integer
+---@param number3 number
+---@param value2 integer
+---@param number4 number
+---@param number5 number
+function natives.SPAWNPOINTS_START_SEARCH(vector, number, number2, value, number3, value2, number4, number5) end
+
+---TASK · WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD · `0x3362498EFA85DA30`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param entity Entity?
+---@param vector vec3
+---@param flag boolean
+---@param value integer
+---@param number number
+function natives.WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD(entity, vector, flag, value, number) end
+
+---PED · _REGISTER_HATED_TARGETS_IN_AREA · `0x5C7123A3278C9102`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param entity Entity?
+---@param vector vec3
+---@param number number
+---@param flag boolean
+function natives._REGISTER_HATED_TARGETS_IN_AREA(entity, vector, number, flag) end
+natives.REGISTER_HATED_TARGETS_IN_AREA = natives._REGISTER_HATED_TARGETS_IN_AREA
+
+---ENTITY · _SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET · `0xA3DF0FC3F6E71CA9`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param entity Entity?
+---@param vector vec3
+---@param number number
+---@param flag boolean
+---@param flag2 boolean
+---@param number2 number
+function natives._SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(entity, vector, number, flag, flag2, number2) end
+natives.SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET = natives._SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET
+
+---MAP · _SET_PAUSEMAP_COORDS_WITH_RADIUS · `0xB8D738A41F77B3E7`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param vector vec3
+---@param number number
+---@param flag boolean
+function natives._SET_PAUSEMAP_COORDS_WITH_RADIUS(vector, number, flag) end
+natives.SET_PAUSEMAP_COORDS_WITH_RADIUS = natives._SET_PAUSEMAP_COORDS_WITH_RADIUS
+
 ---AUDIO · ACTIVATE_AUDIO_SLOWMO_MODE · `0x45D148872FEFFA2D`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
 ---@param hash integer|string
@@ -2125,18 +2238,6 @@ function natives.ADD_PED_TO_CONVERSATION(hash, entity, hash2) end
 ---@param vector vec3
 ---@param number number
 function natives.ADD_PETROL_TRAIL_DECAL_INFO(vector, number) end
-
----GRAPHICS · ADD_VEG_MODIFIER_SPHERE · `0xA88BA18B05AF086D`
----Changes the game: needs `VI_COMPANION_MUTATION=1`.
----@param number number
----@param number2 number
----@param number3 number
----@param number4 number
----@param value integer
----@param value2 integer
----@param value3 integer
----@return integer
-function natives.ADD_VEG_MODIFIER_SPHERE(number, number2, number3, number4, value, value2, value3) end
 
 ---CAMERA · ALLOW_MOTION_BLUR_DECAY · `0xD1FA2EF6BD12A94F`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
@@ -2342,16 +2443,6 @@ function natives.CREATE_CAMERA_WITH_PARAMS(hash, vector, vector2, number, flag, 
 ---@param flag boolean
 ---@return integer
 function natives.CREATE_ITEMSET(flag) end
-
----ENTITY · CREATE_MODEL_HIDE · `0x04C3BBD9F967B74C`
----Changes the game: needs `VI_COMPANION_MUTATION=1`.
----@param number number
----@param number2 number
----@param number3 number
----@param number4 number
----@param hash integer|string
----@param flag boolean
-function natives.CREATE_MODEL_HIDE(number, number2, number3, number4, hash, flag) end
 
 ---AUDIO · CREATE_NEW_SCRIPTED_CONVERSATION · `0xA8D551A92D36E5F4`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
@@ -3565,16 +3656,6 @@ function natives.HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE(entity) end
 ---@return boolean
 function natives.HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(entity, entity2, flag, flag2) end
 
----ENTITY · HAS_ENTITY_CLEAR_LOS_TO_COORD · `0x394591B3F36240B7`
----Reads the game.
----@param entity Entity?
----@param number number
----@param number2 number
----@param number3 number
----@param value integer
----@return boolean
-function natives.HAS_ENTITY_CLEAR_LOS_TO_COORD(entity, number, number2, number3, value) end
-
 ---ENTITY · HAS_ENTITY_COLLIDED_WITH_ANYTHING · `0x38B06F0020E78AE1`
 ---Reads the game.
 ---@param entity Entity?
@@ -4425,22 +4506,6 @@ function natives.IS_POINT_IN_ANGLED_AREA(vector, vector2, vector3, number, flag,
 ---@return boolean
 function natives.IS_POINT_IN_VOLUME(value, vector) end
 
----MISC · IS_POSITION_OCCUPIED · `0xBC7CEFEA7DA35C12`
----Reads the game.
----@param number number
----@param number2 number
----@param number3 number
----@param number4 number
----@param flag boolean
----@param flag2 boolean
----@param flag3 boolean
----@param flag4 boolean
----@param flag5 boolean
----@param value integer
----@param flag6 boolean
----@return boolean
-function natives.IS_POSITION_OCCUPIED(number, number2, number3, number4, flag, flag2, flag3, flag4, flag5, value, flag6) end
-
 ---MISC · IS_PROJECTILE_IN_AREA · `0x020376BEFA4FF9E1`
 ---Reads the game.
 ---@param vector vec3
@@ -5196,14 +5261,6 @@ function natives.SET_CAM_ACTIVE_WITH_INTERP(value, value2, value3, value4, value
 ---@param flag boolean
 function natives.SET_CAM_CONTROLS_MINI_MAP_HEADING(value, flag) end
 
----CAMERA · SET_CAM_COORD · `0x611B6219061182BE`
----Changes the game: needs `VI_COMPANION_MUTATION=1`.
----@param value integer
----@param number number
----@param number2 number
----@param number3 number
-function natives.SET_CAM_COORD(value, number, number2, number3) end
-
 ---CAMERA · SET_CAM_FAR_CLIP · `0x09CFDEEEA1CD7E84`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
 ---@param value integer
@@ -5241,15 +5298,6 @@ function natives.SET_CAM_NEAR_CLIP(value, number) end
 ---@param value6 integer
 ---@param value7 integer
 function natives.SET_CAM_PARAMS(value, vector, vector2, number, value2, value3, value4, value5, value6, value7) end
-
----CAMERA · SET_CAM_ROT · `0xF52878E69C20597E`
----Changes the game: needs `VI_COMPANION_MUTATION=1`.
----@param value integer
----@param number number
----@param number2 number
----@param number3 number
----@param value2 integer
-function natives.SET_CAM_ROT(value, number, number2, number3, value2) end
 
 ---VEHICLE · SET_CAN_ADJUST_GROUND_CLEARANCE · `0x12BF570B582320B2`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
@@ -5898,14 +5946,6 @@ function natives.SET_PLAYER_MODEL(value, hash, flag) end
 ---@param flag boolean
 function natives.SET_PLAYER_SIMULATE_AIMING(value, flag) end
 
----AUDIO · SET_POSITION_FOR_NULL_CONV_PED · `0x0D0F4AF9CC1C3939`
----Changes the game: needs `VI_COMPANION_MUTATION=1`.
----@param value integer
----@param number number
----@param number2 number
----@param number3 number
-function natives.SET_POSITION_FOR_NULL_CONV_PED(value, number, number2, number3) end
-
 ---GRAPHICS · SET_SCRIPT_GFX_DRAW_ORDER · `0xE374C7EB303387C6`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
 ---@param value integer
@@ -6215,19 +6255,6 @@ function natives.SPAWNPOINTS_IS_SEARCH_COMPLETE() end
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
 ---@return boolean
 function natives.SPAWNPOINTS_IS_SEARCH_FAILED() end
-
----PED · SPAWNPOINTS_START_SEARCH · `0x6F52AD9BD206FC73`
----Changes the game: needs `VI_COMPANION_MUTATION=1`.
----@param number number
----@param number2 number
----@param number3 number
----@param number4 number
----@param number5 number
----@param value integer
----@param number6 number
----@param value2 integer
----@param number7 number
-function natives.SPAWNPOINTS_START_SEARCH(number, number2, number3, number4, number5, value, number6, value2, number7) end
 
 ---SHAPETEST · START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE · `0x5CE1AA79C886F927`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
@@ -6936,17 +6963,6 @@ function natives.WAYPOINT_PLAYBACK_PAUSE(entity, value, value2, value3) end
 ---@param value integer
 ---@param value2 integer
 function natives.WAYPOINT_PLAYBACK_RESUME(entity, flag, value, value2) end
-
----TASK · WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD · `0x3362498EFA85DA30`
----Changes the game: needs `VI_COMPANION_MUTATION=1`.
----@param value integer
----@param value2 integer
----@param value3 integer
----@param value4 integer
----@param value5 integer
----@param value6 integer
----@param value7 integer
-function natives.WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD(value, value2, value3, value4, value5, value6, value7) end
 
 ---TASK · WAYPOINT_PLAYBACK_STOP_AIMING_OR_SHOOTING · `0x14471D15B8105FBF`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
@@ -8688,16 +8704,6 @@ natives.PLAY_SOUND_FROM_SCRIPTED_PED_AMBIENT_SPEECH = natives._PLAY_SOUND_FROM_S
 function natives._QUEUE_SAVEGAME_OPERATION(value) end
 natives.QUEUE_SAVEGAME_OPERATION = natives._QUEUE_SAVEGAME_OPERATION
 
----PED · _REGISTER_HATED_TARGETS_IN_AREA · `0x5C7123A3278C9102`
----Changes the game: needs `VI_COMPANION_MUTATION=1`.
----@param entity Entity?
----@param number number
----@param number2 number
----@param number3 number
----@param number4 number
-function natives._REGISTER_HATED_TARGETS_IN_AREA(entity, number, number2, number3, number4) end
-natives.REGISTER_HATED_TARGETS_IN_AREA = natives._REGISTER_HATED_TARGETS_IN_AREA
-
 ---POPULATION · _REMOVE_AMBIENT_AVOIDANCE_RESTRICTION · `0xF4D6BEFD8B3D4C23`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
 ---@param value integer
@@ -8902,18 +8908,6 @@ natives.SET_CURRENT_DEFENSE_AGAINST_PLAYERS_MODIFIER = natives._SET_CURRENT_DEFE
 function natives._SET_ENTITY_CARRYING_FLAG(entity, value, flag) end
 natives.SET_ENTITY_CARRYING_FLAG = natives._SET_ENTITY_CARRYING_FLAG
 
----ENTITY · _SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET · `0xA3DF0FC3F6E71CA9`
----Changes the game: needs `VI_COMPANION_MUTATION=1`.
----@param entity Entity?
----@param number number
----@param number2 number
----@param number3 number
----@param number4 number
----@param flag boolean
----@param flag2 boolean
-function natives._SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(entity, number, number2, number3, number4, flag, flag2) end
-natives.SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET = natives._SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET
-
 ---ENTITY · _SET_ENTITY_DISABLE_FIRE · `0x9D8C4DD8A91F8CA2`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
 ---@param entity Entity?
@@ -9060,15 +9054,6 @@ natives.SET_OBJECT_KICKABLE = natives._SET_OBJECT_KICKABLE
 ---@param flag2 boolean
 function natives._SET_OBJECT_TARGETTABLE_FOCUS(entity, flag, flag2) end
 natives.SET_OBJECT_TARGETTABLE_FOCUS = natives._SET_OBJECT_TARGETTABLE_FOCUS
-
----MAP · _SET_PAUSEMAP_COORDS_WITH_RADIUS · `0xB8D738A41F77B3E7`
----Changes the game: needs `VI_COMPANION_MUTATION=1`.
----@param number number
----@param number2 number
----@param number3 number
----@param number4 number
-function natives._SET_PAUSEMAP_COORDS_WITH_RADIUS(number, number2, number3, number4) end
-natives.SET_PAUSEMAP_COORDS_WITH_RADIUS = natives._SET_PAUSEMAP_COORDS_WITH_RADIUS
 
 ---PED · _SET_PED_ACTIVATE_WOUND_EFFECT · `0x18E46995002AB260`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
@@ -10122,6 +10107,18 @@ vi.get_wanted_level_threshold = natives.GET_WANTED_LEVEL_THRESHOLD
 vi.get_ground_z_and_normal_for_3d_coord = natives.GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD
 vi.task_vehicle_drive_to_destination = natives.TASK_VEHICLE_DRIVE_TO_DESTINATION
 vi.task_vehicle_drive_straight_to_point = natives.TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT
+vi.add_veg_modifier_sphere = natives.ADD_VEG_MODIFIER_SPHERE
+vi.create_model_hide = natives.CREATE_MODEL_HIDE
+vi.has_entity_clear_los_to_coord = natives.HAS_ENTITY_CLEAR_LOS_TO_COORD
+vi.is_position_occupied = natives.IS_POSITION_OCCUPIED
+vi.set_cam_coord = natives.SET_CAM_COORD
+vi.set_cam_rot = natives.SET_CAM_ROT
+vi.set_position_for_null_conv_ped = natives.SET_POSITION_FOR_NULL_CONV_PED
+vi.spawnpoints_start_search = natives.SPAWNPOINTS_START_SEARCH
+vi.waypoint_playback_start_shooting_at_coord = natives.WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD
+vi.register_hated_targets_in_area = natives._REGISTER_HATED_TARGETS_IN_AREA
+vi.set_entity_coords_and_heading_no_offset = natives._SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET
+vi.set_pausemap_coords_with_radius = natives._SET_PAUSEMAP_COORDS_WITH_RADIUS
 vi.activate_audio_slowmo_mode = natives.ACTIVATE_AUDIO_SLOWMO_MODE
 vi.activate_physics = natives.ACTIVATE_PHYSICS
 vi.add_entity_to_audio_mix_group = natives.ADD_ENTITY_TO_AUDIO_MIX_GROUP
@@ -10130,7 +10127,6 @@ vi.add_flee_target_ped = natives.ADD_FLEE_TARGET_PED
 vi.add_owned_explosion = natives.ADD_OWNED_EXPLOSION
 vi.add_ped_to_conversation = natives.ADD_PED_TO_CONVERSATION
 vi.add_petrol_trail_decal_info = natives.ADD_PETROL_TRAIL_DECAL_INFO
-vi.add_veg_modifier_sphere = natives.ADD_VEG_MODIFIER_SPHERE
 vi.allow_motion_blur_decay = natives.ALLOW_MOTION_BLUR_DECAY
 vi.animpostfx_is_preloading_by_stackhash = natives.ANIMPOSTFX_IS_PRELOADING_BY_STACKHASH
 vi.animpostfx_stop_all = natives.ANIMPOSTFX_STOP_ALL
@@ -10165,7 +10161,6 @@ vi.count_peds_in_combat_with_target_within_radius = natives.COUNT_PEDS_IN_COMBAT
 vi.create_camera = natives.CREATE_CAMERA
 vi.create_camera_with_params = natives.CREATE_CAMERA_WITH_PARAMS
 vi.create_itemset = natives.CREATE_ITEMSET
-vi.create_model_hide = natives.CREATE_MODEL_HIDE
 vi.create_new_scripted_conversation = natives.CREATE_NEW_SCRIPTED_CONVERSATION
 vi.create_tracked_point = natives.CREATE_TRACKED_POINT
 vi.create_volume_aggregate = natives.CREATE_VOLUME_AGGREGATE
@@ -10363,7 +10358,6 @@ vi.has_entity_been_damaged_by_any_object = natives.HAS_ENTITY_BEEN_DAMAGED_BY_AN
 vi.has_entity_been_damaged_by_any_ped = natives.HAS_ENTITY_BEEN_DAMAGED_BY_ANY_PED
 vi.has_entity_been_damaged_by_any_vehicle = natives.HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE
 vi.has_entity_been_damaged_by_entity = natives.HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY
-vi.has_entity_clear_los_to_coord = natives.HAS_ENTITY_CLEAR_LOS_TO_COORD
 vi.has_entity_collided_with_anything = natives.HAS_ENTITY_COLLIDED_WITH_ANYTHING
 vi.has_instant_fill_vehicle_population_finished = natives.HAS_INSTANT_FILL_VEHICLE_POPULATION_FINISHED
 vi.has_motion_type_asset_loaded = natives.HAS_MOTION_TYPE_ASSET_LOADED
@@ -10495,7 +10489,6 @@ vi.is_player_targetting_anything = natives.IS_PLAYER_TARGETTING_ANYTHING
 vi.is_player_targetting_entity = natives.IS_PLAYER_TARGETTING_ENTITY
 vi.is_point_in_angled_area = natives.IS_POINT_IN_ANGLED_AREA
 vi.is_point_in_volume = natives.IS_POINT_IN_VOLUME
-vi.is_position_occupied = natives.IS_POSITION_OCCUPIED
 vi.is_projectile_in_area = natives.IS_PROJECTILE_IN_AREA
 vi.is_projectile_type_in_area = natives.IS_PROJECTILE_TYPE_IN_AREA
 vi.is_projectile_type_within_distance = natives.IS_PROJECTILE_TYPE_WITHIN_DISTANCE
@@ -10622,13 +10615,11 @@ vi.set_boat_sinks_when_wrecked = natives.SET_BOAT_SINKS_WHEN_WRECKED
 vi.set_cam_active = natives.SET_CAM_ACTIVE
 vi.set_cam_active_with_interp = natives.SET_CAM_ACTIVE_WITH_INTERP
 vi.set_cam_controls_mini_map_heading = natives.SET_CAM_CONTROLS_MINI_MAP_HEADING
-vi.set_cam_coord = natives.SET_CAM_COORD
 vi.set_cam_far_clip = natives.SET_CAM_FAR_CLIP
 vi.set_cam_fov = natives.SET_CAM_FOV
 vi.set_cam_motion_blur_strength = natives.SET_CAM_MOTION_BLUR_STRENGTH
 vi.set_cam_near_clip = natives.SET_CAM_NEAR_CLIP
 vi.set_cam_params = natives.SET_CAM_PARAMS
-vi.set_cam_rot = natives.SET_CAM_ROT
 vi.set_can_adjust_ground_clearance = natives.SET_CAN_ADJUST_GROUND_CLEARANCE
 vi.set_can_auto_vault_on_entity = natives.SET_CAN_AUTO_VAULT_ON_ENTITY
 vi.set_can_climb_on_entity = natives.SET_CAN_CLIMB_ON_ENTITY
@@ -10731,7 +10722,6 @@ vi.set_ped_wetness_enabled_this_frame = natives.SET_PED_WETNESS_ENABLED_THIS_FRA
 vi.set_ped_wetness_height = natives.SET_PED_WETNESS_HEIGHT
 vi.set_player_model = natives.SET_PLAYER_MODEL
 vi.set_player_simulate_aiming = natives.SET_PLAYER_SIMULATE_AIMING
-vi.set_position_for_null_conv_ped = natives.SET_POSITION_FOR_NULL_CONV_PED
 vi.set_script_gfx_draw_order = natives.SET_SCRIPT_GFX_DRAW_ORDER
 vi.set_script_with_name_hash_as_no_longer_needed = natives.SET_SCRIPT_WITH_NAME_HASH_AS_NO_LONGER_NEEDED
 vi.set_sequence_to_repeat = natives.SET_SEQUENCE_TO_REPEAT
@@ -10783,7 +10773,6 @@ vi.spawnpoints_get_search_result = natives.SPAWNPOINTS_GET_SEARCH_RESULT
 vi.spawnpoints_is_search_active = natives.SPAWNPOINTS_IS_SEARCH_ACTIVE
 vi.spawnpoints_is_search_complete = natives.SPAWNPOINTS_IS_SEARCH_COMPLETE
 vi.spawnpoints_is_search_failed = natives.SPAWNPOINTS_IS_SEARCH_FAILED
-vi.spawnpoints_start_search = natives.SPAWNPOINTS_START_SEARCH
 vi.start_expensive_synchronous_shape_test_los_probe = natives.START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE
 vi.start_petrol_trail_decals = natives.START_PETROL_TRAIL_DECALS
 vi.start_shape_test_box = natives.START_SHAPE_TEST_BOX
@@ -10877,7 +10866,6 @@ vi.was_ped_skeleton_updated = natives.WAS_PED_SKELETON_UPDATED
 vi.waypoint_playback_get_is_paused = natives.WAYPOINT_PLAYBACK_GET_IS_PAUSED
 vi.waypoint_playback_pause = natives.WAYPOINT_PLAYBACK_PAUSE
 vi.waypoint_playback_resume = natives.WAYPOINT_PLAYBACK_RESUME
-vi.waypoint_playback_start_shooting_at_coord = natives.WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD
 vi.waypoint_playback_stop_aiming_or_shooting = natives.WAYPOINT_PLAYBACK_STOP_AIMING_OR_SHOOTING
 vi.waypoint_playback_use_default_speed = natives.WAYPOINT_PLAYBACK_USE_DEFAULT_SPEED
 vi.waypoint_recording_get_num_points = natives.WAYPOINT_RECORDING_GET_NUM_POINTS
@@ -11116,7 +11104,6 @@ vi.ped_was_killed_by_headshot = natives._PED_WAS_KILLED_BY_HEADSHOT
 vi.pin_map_entity = natives._PIN_MAP_ENTITY
 vi.play_sound_from_scripted_ped_ambient_speech = natives._PLAY_SOUND_FROM_SCRIPTED_PED_AMBIENT_SPEECH
 vi.queue_savegame_operation = natives._QUEUE_SAVEGAME_OPERATION
-vi.register_hated_targets_in_area = natives._REGISTER_HATED_TARGETS_IN_AREA
 vi.remove_ambient_avoidance_restriction = natives._REMOVE_AMBIENT_AVOIDANCE_RESTRICTION
 vi.remove_entity_from_entity_mask = natives._REMOVE_ENTITY_FROM_ENTITY_MASK
 vi.remove_motion_type_asset = natives._REMOVE_MOTION_TYPE_ASSET
@@ -11147,7 +11134,6 @@ vi.set_cam_focus_distance = natives._SET_CAM_FOCUS_DISTANCE
 vi.set_carriable_pickup_light = natives._SET_CARRIABLE_PICKUP_LIGHT
 vi.set_current_defense_against_players_modifier = natives._SET_CURRENT_DEFENSE_AGAINST_PLAYERS_MODIFIER
 vi.set_entity_carrying_flag = natives._SET_ENTITY_CARRYING_FLAG
-vi.set_entity_coords_and_heading_no_offset = natives._SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET
 vi.set_entity_disable_fire = natives._SET_ENTITY_DISABLE_FIRE
 vi.set_entity_fade_in = natives._SET_ENTITY_FADE_IN
 vi.set_entity_fully_looted = natives._SET_ENTITY_FULLY_LOOTED
@@ -11168,7 +11154,6 @@ vi.set_object_burn_level = natives._SET_OBJECT_BURN_LEVEL
 vi.set_object_interaction_preset = natives._SET_OBJECT_INTERACTION_PRESET
 vi.set_object_kickable = natives._SET_OBJECT_KICKABLE
 vi.set_object_targettable_focus = natives._SET_OBJECT_TARGETTABLE_FOCUS
-vi.set_pausemap_coords_with_radius = natives._SET_PAUSEMAP_COORDS_WITH_RADIUS
 vi.set_ped_activate_wound_effect = natives._SET_PED_ACTIVATE_WOUND_EFFECT
 vi.set_ped_active_player_type = natives._SET_PED_ACTIVE_PLAYER_TYPE
 vi.set_ped_blackboard_bool = natives._SET_PED_BLACKBOARD_BOOL

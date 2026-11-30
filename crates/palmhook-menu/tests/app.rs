@@ -538,6 +538,30 @@ fn third_batch_items_call_their_natives() {
         rig.called(Native::ExplodeVehicle),
         vec![vec![Value::Entity(CAR)]]
     );
+
+    // Into nearest vehicle: an item set of vehicles, never GET_CLOSEST_VEHICLE.
+    // The fake game's set holds one item, entity 11.
+    rig.tab("Teleport");
+    rig.select("Into nearest vehicle");
+    rig.key(vk::NUMPAD5);
+    assert!(rig.called(Native::GetClosestVehicle).is_empty());
+    let scan = rig.called(Native::GetEntitiesNearPoint);
+    assert_eq!(scan.len(), 1);
+    assert_eq!(scan[0][1], Value::Float(50.0));
+    assert_eq!(scan[0][2], Value::Int(1), "the set CREATE_ITEMSET returned");
+    assert_eq!(scan[0][3], Value::Int(2), "class 2: vehicles");
+    assert_eq!(
+        rig.called(Native::DestroyItemset),
+        vec![vec![Value::Int(1)]]
+    );
+    assert_eq!(
+        rig.called(Native::TaskWarpPedIntoVehicle),
+        vec![vec![
+            Value::Entity(PLAYER),
+            Value::Entity(EntityRef::from_host_token(11)),
+            Value::Int(-1)
+        ]]
+    );
 }
 
 #[test]

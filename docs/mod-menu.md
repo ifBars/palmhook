@@ -95,7 +95,7 @@ Every native here passes three checks against the game executable: its wrapper e
 | Load the destination first | `LOAD_SCENE_START_SPHERE`, `IS_LOAD_SCENE_LOADED`, `LOAD_SCENE_STOP`, `REQUEST_COLLISION_AT_COORD` |
 | Ground height at a point | `GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD`, through `get_ground_z` or `get_ground_z_and_normal` |
 | Forward | `GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS` with offset `(0, distance, 0)` |
-| Into the nearest vehicle | `GET_CLOSEST_VEHICLE`, `TASK_WARP_PED_INTO_VEHICLE`. `GET_CLOSEST_VEHICLE` crashed the game in a Lua mod, so Palmhook refuses it unless the runtime starts with `PALMHOOK_ALLOW_HAZARDS=1` ([In-game notes](in-game-notes.md)). |
+| Into the nearest vehicle | `CREATE_ITEMSET`, `_GET_ENTITIES_NEAR_POINT` (class 2, vehicles, within 50 m), then for each of up to 64 items `GET_INDEXED_ITEM_IN_ITEMSET`, `_GET_ENTITY_FROM_ITEM` and `GET_ENTITY_COORDS`; `DESTROY_ITEMSET` on every path; `TASK_WARP_PED_INTO_VEHICLE` into the driver's seat of the closest. It used `GET_CLOSEST_VEHICLE` until that native crashed the game in a Lua mod ([In-game notes](in-game-notes.md)). The item-set natives worked in that mod; the menu item itself has not been tried in game since the change. |
 | Save and return | `GET_ENTITY_COORDS`, `GET_ENTITY_HEADING`, kept by your mod |
 
 The waypoint has no reliable ground height. Call `natives.get_ground_z(Vector3::new(x, y, 1000.0))` to find it. The game probes straight down from that point to a height of -1000 and returns the first surface it hits, so a high start lands on the highest roof or terrain. It returns `None` when it finds nothing. The game only probes collision it has loaded, so stream the area first, then call it again on later ticks until it returns a height. `get_ground_z_and_normal` also returns the surface normal.
@@ -175,7 +175,7 @@ The SDK has no drawing natives yet, so a menu draws its own overlay for now.
 
 ## Every other named native
 
-The SDK includes 1,149 generated layouts, for 1,430 profiled natives in all. The generator uses RDR2 and GTA V signatures and checks them against the cells this build uses. See [Natives](natives.md) for the checks and supported pointer types.
+The SDK includes 1,137 generated layouts, for 1,430 profiled natives in all. The generator uses RDR2 and GTA V signatures and checks them against the cells this build uses. See [Natives](natives.md) for the checks and supported pointer types.
 
 Call generated natives with `invoke`, or use `invoke_with_outputs` to read values written through pointers.
 

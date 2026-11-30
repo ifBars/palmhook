@@ -10,7 +10,7 @@ Palmhook is an open-source modding kit for VIctory and compatible runtimes such 
 | VIctory-NVIDIA with the Palmhook adapter | The mod menu opens, draws over Story and accepts navigation input. The adapter verified all 1,430 wrappers on the mapped game image. |
 | Independent runtimes and other forks | Runtime maintainers can add the shared host or implement the companion ABI. [Integration guide](docs/install/other-forks.md) |
 
-Palmhook verified 1,430 native wrappers through static analysis, emulation, and checks on the mapped game image. The SDK includes 281 hand-written layouts and 1,149 generated layouts. See the [native reference](docs/natives.md) for compatibility details and the scope of those checks.
+Palmhook verified 1,430 native wrappers through static analysis, emulation, and checks on the mapped game image. The SDK includes 293 hand-written layouts and 1,137 generated layouts. See the [native reference](docs/natives.md) for compatibility details and the scope of those checks.
 
 The Windows Lua companion passed its earlier 21-check self-test in Story on both runtimes. The script read live player data, handled errors and drew its result alongside the mod menu. See the [Lua guide](docs/lua.md).
 

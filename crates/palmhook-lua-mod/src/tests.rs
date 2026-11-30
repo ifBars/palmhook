@@ -2477,7 +2477,10 @@ fn the_menu_footer_shows_the_buttons_of_the_device_used_last() {
     };
     let foot_mid = picture.height() - 28 - 17;
     let white = pixel(picture.width() - 28 - 4, foot_mid);
-    assert!(white[0] > 200 && white[1] > 200 && white[2] > 200, "{white:?}");
+    assert!(
+        white[0] > 200 && white[1] > 200 && white[2] > 200,
+        "{white:?}"
+    );
 }
 
 #[test]

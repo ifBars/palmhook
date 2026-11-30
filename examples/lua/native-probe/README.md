@@ -16,7 +16,6 @@ Arguments: the player for the first entity, the vehicle for the first entity of 
 It never calls:
 
 - natives on Palmhook's [hazard list](../../../docs/in-game-notes.md#natives-that-crash-or-misbehave) that crashed the game (`GET_CLOSEST_VEHICLE`);
-- natives whose catalog layout is known to be wrong (`HAS_ENTITY_CLEAR_LOS_TO_COORD`, `IS_POSITION_OCCUPIED`);
 - natives the runtime does not offer;
 - anything that changes the game, except its own two item sets, which it destroys at the end.
 

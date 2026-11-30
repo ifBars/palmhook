@@ -24,7 +24,7 @@ vi.signature("GET_CLOSEST_VEHICLE")
 -- GET_CLOSEST_VEHICLE(vector, number, model, integer) -> entity or nil -- hazard: crashed the game (access violation inside the native); refused unless PALMHOOK_ALLOW_HAZARDS=1
 ```
 
-The mod menu's **Into the nearest vehicle** item uses `GET_CLOSEST_VEHICLE`, so it now reports the refusal instead of calling the native.
+The mod menu's **Into the nearest vehicle** item now finds the vehicle through an item set, as below, instead of `GET_CLOSEST_VEHICLE`. It has not been tried in game since the change.
 
 ## Finding nearby peds and vehicles
 
@@ -99,12 +99,28 @@ What works on foot: `TASK_GO_STRAIGHT_TO_COORD(ped, point, 3.0, 15000)` to a poi
 
 ## Fixed layouts
 
-`TASK_VEHICLE_DRIVE_TO_DESTINATION` and `TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT` were generated with RDR2's separate x, y and z floats. Their wrappers load the destination as one vector, so the old layouts put y in the vector's z and shifted every later argument by a cell. Both now take a vector. The static check and the emulator pass with the new layouts; neither has been called in game since.
+These natives were generated with RDR2's separate x, y and z floats. Their wrappers load the point as one 16-byte vector, so the old layouts put y in the vector's z and shifted every later argument by a cell. They now take a vector and are written by hand, so the generator cannot bring the old layouts back. The later arguments are typed from how each wrapper reads them: a float load is a number, a test against zero is a boolean, a plain 4-byte load is an integer, and a 16-byte load the engine resolves as a handle is an entity.
+
+The static check and the emulator pass with the new layouts. None of them has been called in game since the fix.
 
 | Native | Arguments |
 | --- | --- |
 | `TASK_VEHICLE_DRIVE_TO_DESTINATION` | driver, vehicle, destination (vector), speed, driving flags, mode, stop range, a second range, boolean, boolean |
 | `TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT` | driver, vehicle, target (vector), speed, number, integer, boolean |
+| `ADD_VEG_MODIFIER_SPHERE` | centre (vector), radius, integer, integer, entity (nil for none) -> integer |
+| `CREATE_MODEL_HIDE` | centre (vector), radius, model hash, boolean, boolean |
+| `HAS_ENTITY_CLEAR_LOS_TO_COORD` | entity, point (vector), boolean, boolean -> boolean |
+| `IS_POSITION_OCCUPIED` | point (vector), range, five booleans, entity to ignore (nil for none), boolean -> boolean |
+| `SET_CAM_COORD` | camera, position (vector), boolean |
+| `SET_CAM_ROT` | camera, rotation (vector), rotation order, boolean |
+| `SET_POSITION_FOR_NULL_CONV_PED` | integer, integer, position (vector) |
+| `SPAWNPOINTS_START_SEARCH` | centre (vector), number, number, integer, number, integer, number, number |
+| `WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD` | ped, target (vector), boolean, integer, number (the generated layout had seven integers) |
+| `_REGISTER_HATED_TARGETS_IN_AREA` | ped, centre (vector), radius, boolean |
+| `_SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET` | entity, position (vector), heading, boolean, boolean, number |
+| `_SET_PAUSEMAP_COORDS_WITH_RADIUS` | centre (vector), radius, boolean |
+
+No other catalog entry has a scalar argument where its wrapper makes a 16-byte load.
 
 The scripts' most common values for `TASK_VEHICLE_DRIVE_TO_DESTINATION` are speed 15, 10 or 20; driving flags 0 or `0x00100014`; mode 6, 3 or 0; stop range 5; and false for both booleans.
 
@@ -112,4 +128,4 @@ The scripts' most common values for `TASK_VEHICLE_DRIVE_TO_DESTINATION` are spee
 
 [`examples/lua/native-probe`](../examples/lua/native-probe/README.md) calls every read-only native in the catalog once, one per tick, against the player and a nearby ped and vehicle. It records which ones fail or crash and can resume after a crash. Its results are leads for this page; add a native here only once someone has checked what it does.
 
-The first full run (probe1, 2026-11-30, the build above, story mode, offline) called all 569 planned natives with no crash and no error: 566 returned a value and 3 were skipped on purpose (`GET_CLOSEST_VEHICLE`, and the two natives with known wrong layouts, `HAS_ENTITY_CLEAR_LOS_TO_COORD` and `IS_POSITION_OCCUPIED`). [`probe-runs/2026-11-30-probe1.json`](probe-runs/2026-11-30-probe1.json) lists each native with the arguments it got and the kind of result. The values themselves are left out. "Called without crashing" is all this shows; what each native means still needs its own check.
+The first full run (probe1, 2026-11-30, the build above, story mode, offline) called all 569 planned natives with no crash and no error: 566 returned a value and 3 were skipped on purpose (`GET_CLOSEST_VEHICLE`, and the two natives with known wrong layouts, `HAS_ENTITY_CLEAR_LOS_TO_COORD` and `IS_POSITION_OCCUPIED`). Those two layouts are now fixed and the probe calls them; neither has been probed since. [`probe-runs/2026-11-30-probe1.json`](probe-runs/2026-11-30-probe1.json) lists each native with the arguments it got and the kind of result. The values themselves are left out. "Called without crashing" is all this shows; what each native means still needs its own check.

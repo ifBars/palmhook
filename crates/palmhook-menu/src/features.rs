@@ -1474,7 +1474,7 @@ impl Features {
             }
             "tp_vehicle" => {
                 let at: Vector3 = n.get_entity_coords(ped)?.into();
-                let vehicle = n.get_closest_vehicle(at, 50.0, palmhook::ModelHash(0), 70)?;
+                let vehicle = nearest_vehicle(n, at, VEHICLE_SEARCH_RADIUS)?;
                 if vehicle.is_none() {
                     return done("No vehicle within 50 metres");
                 }
@@ -1735,6 +1735,77 @@ impl Features {
     }
 }
 
+/// How far **Into nearest vehicle** looks, in metres.
+const VEHICLE_SEARCH_RADIUS: f32 = 50.0;
+/// Most vehicles one search reads; each costs three natives.
+const VEHICLE_SEARCH_LIMIT: i32 = 64;
+/// `_GET_ENTITIES_NEAR_POINT` class for vehicles (1 is peds).
+const ITEMSET_CLASS_VEHICLES: i32 = 2;
+
+/// The vehicle nearest `at` within `radius`, or [`EntityRef::NONE`].
+///
+/// `GET_CLOSEST_VEHICLE` crashed the game, so this collects the vehicles
+/// into an item set and compares their positions instead. The set is
+/// destroyed on every path, including errors.
+fn nearest_vehicle(
+    n: &mut NativeContext,
+    at: Vector3,
+    radius: f32,
+) -> Result<EntityRef, NativeError> {
+    use palmhook::Value as V;
+    let V::Int(set) = n.invoke(Native::CreateItemset, &[V::Boolean(true)])? else {
+        return Ok(EntityRef::NONE);
+    };
+    let found = nearest_in_itemset(n, set, at, radius);
+    let destroyed = n.invoke(Native::DestroyItemset, &[V::Int(set)]);
+    let vehicle = found?;
+    destroyed?;
+    Ok(vehicle)
+}
+
+fn nearest_in_itemset(
+    n: &mut NativeContext,
+    set: i32,
+    at: Vector3,
+    radius: f32,
+) -> Result<EntityRef, NativeError> {
+    use palmhook::Value as V;
+    let count = match n.invoke(
+        Native::GetEntitiesNearPoint,
+        &[
+            V::Vector(at),
+            V::Float(radius),
+            V::Int(set),
+            V::Int(ITEMSET_CLASS_VEHICLES),
+        ],
+    )? {
+        V::Int(count) => count.clamp(0, VEHICLE_SEARCH_LIMIT),
+        _ => 0,
+    };
+    let mut nearest = (EntityRef::NONE, f32::INFINITY);
+    for index in 0..count {
+        let V::Int(item) = n.invoke(
+            Native::GetIndexedItemInItemset,
+            &[V::Int(index), V::Int(set)],
+        )?
+        else {
+            continue;
+        };
+        let V::Entity(vehicle) = n.invoke(Native::GetEntityFromItem, &[V::Int(item)])? else {
+            continue;
+        };
+        if vehicle.is_none() {
+            continue;
+        }
+        let p: Vector3 = n.get_entity_coords(vehicle)?.into();
+        let d = (p.x - at.x).powi(2) + (p.y - at.y).powi(2) + (p.z - at.z).powi(2);
+        if d < nearest.1 {
+            nearest = (vehicle, d);
+        }
+    }
+    Ok(nearest.0)
+}
+
 fn label(menu: &Menu, id: &str) -> String {
     menu.item(id)
         .map(|i| i.label.clone())
@@ -1786,5 +1857,129 @@ mod tests {
         assert_eq!(joaat("RAIN"), 0x54A6_9840);
         assert_eq!(joaat("THUNDERSTORM"), 0x7C1C_4A13);
         assert_eq!(joaat("HURRICANE"), 0x320D_0951);
+    }
+
+    /// Serves one item set of vehicles at fixed positions and records calls.
+    struct ItemsetGame {
+        /// Vehicle token and position for each item, in set order.
+        vehicles: Vec<(u64, Vector3)>,
+        fail_scan: bool,
+        calls: Vec<(Native, Vec<palmhook::Value>)>,
+    }
+
+    const SET: i32 = 7;
+
+    impl palmhook::NativeBackend for ItemsetGame {
+        fn supports(&self, _: Native) -> bool {
+            true
+        }
+
+        fn invoke(
+            &mut self,
+            native: Native,
+            arguments: &[palmhook::Value],
+        ) -> Result<palmhook::Value, NativeError> {
+            use palmhook::{Value as V, WorldPosition};
+            self.calls.push((native, arguments.to_vec()));
+            Ok(match (native, arguments) {
+                (Native::CreateItemset, _) => V::Int(SET),
+                (Native::GetEntitiesNearPoint, _) if self.fail_scan => {
+                    return Err(NativeError::InvalidResult);
+                }
+                (Native::GetEntitiesNearPoint, [.., V::Int(SET), V::Int(2)]) => {
+                    V::Int(self.vehicles.len() as i32)
+                }
+                (Native::GetIndexedItemInItemset, [V::Int(index), V::Int(SET)]) => {
+                    V::Int(100 + index)
+                }
+                (Native::GetEntityFromItem, [V::Int(item)]) => {
+                    let (token, _) = self.vehicles[(item - 100) as usize];
+                    V::Entity(EntityRef::from_host_token(token))
+                }
+                (Native::GetEntityCoords, [V::Entity(entity)]) => {
+                    let (_, p) = self
+                        .vehicles
+                        .iter()
+                        .find(|v| v.0 == entity.host_token())
+                        .unwrap();
+                    V::WorldPosition(WorldPosition {
+                        x: p.x,
+                        y: p.y,
+                        z: p.z,
+                    })
+                }
+                (Native::DestroyItemset, [V::Int(SET)]) => V::Unit,
+                other => panic!("unexpected call {other:?}"),
+            })
+        }
+    }
+
+    fn itemset_game(vehicles: Vec<(u64, Vector3)>) -> ItemsetGame {
+        ItemsetGame {
+            vehicles,
+            fail_scan: false,
+            calls: Vec::new(),
+        }
+    }
+
+    fn called(game: &ItemsetGame, native: Native) -> usize {
+        game.calls.iter().filter(|c| c.0 == native).count()
+    }
+
+    #[test]
+    fn nearest_vehicle_uses_an_itemset_and_destroys_it() {
+        let mut game = itemset_game(vec![
+            (11, Vector3::new(30.0, 0.0, 0.0)),
+            (12, Vector3::new(0.0, 4.0, 1.0)),
+            (13, Vector3::new(-10.0, 0.0, 0.0)),
+        ]);
+        let vehicle = {
+            let mut n = NativeContext::new(&mut game);
+            nearest_vehicle(&mut n, Vector3::new(0.0, 0.0, 0.0), 50.0).unwrap()
+        };
+        assert_eq!(vehicle, EntityRef::from_host_token(12));
+        assert_eq!(called(&game, Native::GetClosestVehicle), 0);
+        assert_eq!(called(&game, Native::CreateItemset), 1);
+        assert_eq!(called(&game, Native::GetEntityCoords), 3);
+        assert_eq!(game.calls.last().unwrap().0, Native::DestroyItemset);
+        assert_eq!(called(&game, Native::DestroyItemset), 1);
+    }
+
+    #[test]
+    fn nearest_vehicle_returns_none_for_an_empty_set_and_still_destroys_it() {
+        let mut game = itemset_game(Vec::new());
+        let vehicle = {
+            let mut n = NativeContext::new(&mut game);
+            nearest_vehicle(&mut n, Vector3::new(1.0, 2.0, 3.0), 50.0).unwrap()
+        };
+        assert!(vehicle.is_none());
+        assert_eq!(called(&game, Native::DestroyItemset), 1);
+    }
+
+    #[test]
+    fn nearest_vehicle_destroys_the_set_when_the_scan_fails() {
+        let mut game = itemset_game(vec![(11, Vector3::new(1.0, 0.0, 0.0))]);
+        game.fail_scan = true;
+        let result = {
+            let mut n = NativeContext::new(&mut game);
+            nearest_vehicle(&mut n, Vector3::new(0.0, 0.0, 0.0), 50.0)
+        };
+        assert_eq!(result, Err(NativeError::InvalidResult));
+        assert_eq!(game.calls.last().unwrap().0, Native::DestroyItemset);
+    }
+
+    #[test]
+    fn nearest_vehicle_reads_at_most_the_search_limit() {
+        let far = Vector3::new(40.0, 0.0, 0.0);
+        let mut game = itemset_game((0..100).map(|i| (1000 + i, far)).collect());
+        {
+            let mut n = NativeContext::new(&mut game);
+            nearest_vehicle(&mut n, Vector3::new(0.0, 0.0, 0.0), 50.0).unwrap();
+        }
+        assert_eq!(
+            called(&game, Native::GetEntityCoords),
+            VEHICLE_SEARCH_LIMIT as usize
+        );
+        assert_eq!(called(&game, Native::DestroyItemset), 1);
     }
 }

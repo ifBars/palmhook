@@ -369,6 +369,20 @@ natives! {
     // wrappers load the destination as one 16-byte vector at +0x20.
     TaskVehicleDriveToDestination: "TASK", "TASK_VEHICLE_DRIVE_TO_DESTINATION", [Entity, Entity, Vector, Float, Int, Int, Float, Float, Boolean, Boolean] -> Unit, mutates;
     TaskVehicleDriveStraightToPoint: "TASK", "TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT", [Entity, Entity, Vector, Float, Float, Int, Boolean] -> Unit, mutates;
+    // More natives the generator typed from RDR2's separate x, y and z where
+    // the wrapper loads one 16-byte vector. Layouts from the wrappers' reads.
+    AddVegModifierSphere: "GRAPHICS", "ADD_VEG_MODIFIER_SPHERE", [Vector, Float, Int, Int, Entity] -> Int, mutates;
+    CreateModelHide: "ENTITY", "CREATE_MODEL_HIDE", [Vector, Float, Hash, Boolean, Boolean] -> Unit, mutates;
+    HasEntityClearLosToCoord: "ENTITY", "HAS_ENTITY_CLEAR_LOS_TO_COORD", [Entity, Vector, Boolean, Boolean] -> Boolean;
+    IsPositionOccupied: "MISC", "IS_POSITION_OCCUPIED", [Vector, Float, Boolean, Boolean, Boolean, Boolean, Boolean, Entity, Boolean] -> Boolean;
+    SetCamCoord: "CAMERA", "SET_CAM_COORD", [Int, Vector, Boolean] -> Unit, mutates;
+    SetCamRot: "CAMERA", "SET_CAM_ROT", [Int, Vector, Int, Boolean] -> Unit, mutates;
+    SetPositionForNullConvPed: "AUDIO", "SET_POSITION_FOR_NULL_CONV_PED", [Int, Int, Vector] -> Unit, mutates;
+    SpawnpointsStartSearch: "PED", "SPAWNPOINTS_START_SEARCH", [Vector, Float, Float, Int, Float, Int, Float, Float] -> Unit, mutates;
+    WaypointPlaybackStartShootingAtCoord: "TASK", "WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD", [Entity, Vector, Boolean, Int, Float] -> Unit, mutates;
+    RegisterHatedTargetsInArea: "PED", "_REGISTER_HATED_TARGETS_IN_AREA", [Entity, Vector, Float, Boolean] -> Unit, mutates;
+    SetEntityCoordsAndHeadingNoOffset: "ENTITY", "_SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET", [Entity, Vector, Float, Boolean, Boolean, Float] -> Unit, mutates;
+    SetPausemapCoordsWithRadius: "MAP", "_SET_PAUSEMAP_COORDS_WITH_RADIUS", [Vector, Float, Boolean] -> Unit, mutates;
     // generated: gen_named_natives.py (begin)
     // Typed from GTA V.
     ActivateAudioSlowmoMode: "AUDIO", "ACTIVATE_AUDIO_SLOWMO_MODE", [Hash] -> Unit, mutates;
@@ -380,7 +394,6 @@ natives! {
     AddPedToConversation: "AUDIO", "ADD_PED_TO_CONVERSATION", [Hash, Entity, Hash] -> Unit, mutates;
     // Typed from RDR2, layout chosen by the wrapper's reads.
     AddPetrolTrailDecalInfo: "GRAPHICS", "ADD_PETROL_TRAIL_DECAL_INFO", [Vector, Float] -> Unit, mutates;
-    AddVegModifierSphere: "GRAPHICS", "ADD_VEG_MODIFIER_SPHERE", [Float, Float, Float, Float, Int, Int, Int] -> Int, mutates;
     AllowMotionBlurDecay: "CAMERA", "ALLOW_MOTION_BLUR_DECAY", [Int, Boolean] -> Unit, mutates;
     AnimpostfxIsPreloadingByStackhash: "GRAPHICS", "ANIMPOSTFX_IS_PRELOADING_BY_STACKHASH", [Hash] -> Boolean, mutates;
     AnimpostfxStopAll: "GRAPHICS", "ANIMPOSTFX_STOP_ALL", [] -> Unit, mutates;
@@ -419,7 +432,6 @@ natives! {
     // Typed from RDR2, layout chosen by the wrapper's reads.
     CreateCameraWithParams: "CAMERA", "CREATE_CAMERA_WITH_PARAMS", [Hash, Vector, Vector, Float, Boolean, Int] -> Int, mutates;
     CreateItemset: "ITEMSETS", "CREATE_ITEMSET", [Boolean] -> Int, mutates;
-    CreateModelHide: "ENTITY", "CREATE_MODEL_HIDE", [Float, Float, Float, Float, Hash, Boolean] -> Unit, mutates;
     CreateNewScriptedConversation: "AUDIO", "CREATE_NEW_SCRIPTED_CONVERSATION", [Hash] -> Boolean, mutates;
     CreateTrackedPoint: "GRAPHICS", "CREATE_TRACKED_POINT", [] -> Int, mutates;
     CreateVolumeAggregate: "VOLUME", "CREATE_VOLUME_AGGREGATE", [] -> Int, mutates;
@@ -637,7 +649,6 @@ natives! {
     HasEntityBeenDamagedByAnyPed: "ENTITY", "HAS_ENTITY_BEEN_DAMAGED_BY_ANY_PED", [Entity] -> Boolean;
     HasEntityBeenDamagedByAnyVehicle: "ENTITY", "HAS_ENTITY_BEEN_DAMAGED_BY_ANY_VEHICLE", [Entity] -> Boolean;
     HasEntityBeenDamagedByEntity: "ENTITY", "HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", [Entity, Entity, Boolean, Boolean] -> Boolean;
-    HasEntityClearLosToCoord: "ENTITY", "HAS_ENTITY_CLEAR_LOS_TO_COORD", [Entity, Float, Float, Float, Int] -> Boolean;
     HasEntityCollidedWithAnything: "ENTITY", "HAS_ENTITY_COLLIDED_WITH_ANYTHING", [Entity] -> Boolean;
     HasInstantFillVehiclePopulationFinished: "VEHICLE", "HAS_INSTANT_FILL_VEHICLE_POPULATION_FINISHED", [] -> Boolean;
     HasMotionTypeAssetLoaded: "PED", "HAS_MOTION_TYPE_ASSET_LOADED", [Hash, Entity] -> Boolean;
@@ -781,7 +792,6 @@ natives! {
     // Typed from RDR2, layout chosen by the wrapper's reads.
     IsPointInAngledArea: "OBJECT", "IS_POINT_IN_ANGLED_AREA", [Vector, Vector, Vector, Float, Boolean, Boolean] -> Boolean;
     IsPointInVolume: "VOLUME", "IS_POINT_IN_VOLUME", [Int, Vector] -> Boolean;
-    IsPositionOccupied: "MISC", "IS_POSITION_OCCUPIED", [Float, Float, Float, Float, Boolean, Boolean, Boolean, Boolean, Boolean, Int, Boolean] -> Boolean;
     IsProjectileInArea: "MISC", "IS_PROJECTILE_IN_AREA", [Vector, Vector, Boolean] -> Boolean;
     IsProjectileTypeInArea: "MISC", "IS_PROJECTILE_TYPE_IN_AREA", [Vector, Vector, Hash, Boolean] -> Boolean;
     IsProjectileTypeWithinDistance: "MISC", "IS_PROJECTILE_TYPE_WITHIN_DISTANCE", [Vector, Int, Float, Boolean] -> Boolean;
@@ -919,14 +929,12 @@ natives! {
     SetCamActive: "CAMERA", "SET_CAM_ACTIVE", [Int, Boolean] -> Unit, mutates;
     SetCamActiveWithInterp: "CAMERA", "SET_CAM_ACTIVE_WITH_INTERP", [Int, Int, Int, Int, Int] -> Unit, mutates;
     SetCamControlsMiniMapHeading: "CAMERA", "SET_CAM_CONTROLS_MINI_MAP_HEADING", [Int, Boolean] -> Unit, mutates;
-    SetCamCoord: "CAMERA", "SET_CAM_COORD", [Int, Float, Float, Float] -> Unit, mutates;
     SetCamFarClip: "CAMERA", "SET_CAM_FAR_CLIP", [Int, Float] -> Unit, mutates;
     SetCamFov: "CAMERA", "SET_CAM_FOV", [Int, Float] -> Unit, mutates;
     SetCamMotionBlurStrength: "CAMERA", "SET_CAM_MOTION_BLUR_STRENGTH", [Int, Float] -> Unit, mutates;
     SetCamNearClip: "CAMERA", "SET_CAM_NEAR_CLIP", [Int, Float] -> Unit, mutates;
     // Typed from RDR2, layout chosen by the wrapper's reads.
     SetCamParams: "CAMERA", "SET_CAM_PARAMS", [Int, Vector, Vector, Float, Int, Int, Int, Int, Int, Int] -> Unit, mutates;
-    SetCamRot: "CAMERA", "SET_CAM_ROT", [Int, Float, Float, Float, Int] -> Unit, mutates;
     // Typed from GTA V.
     SetCanAdjustGroundClearance: "VEHICLE", "SET_CAN_ADJUST_GROUND_CLEARANCE", [Entity, Boolean] -> Unit, mutates;
     SetCanAutoVaultOnEntity: "ENTITY", "SET_CAN_AUTO_VAULT_ON_ENTITY", [Entity, Boolean] -> Unit, mutates;
@@ -1048,8 +1056,6 @@ natives! {
     SetPedWetnessHeight: "PED", "SET_PED_WETNESS_HEIGHT", [Entity, Float] -> Unit, mutates;
     SetPlayerModel: "PLAYER", "SET_PLAYER_MODEL", [Int, Hash, Boolean] -> Unit, mutates;
     SetPlayerSimulateAiming: "PLAYER", "SET_PLAYER_SIMULATE_AIMING", [Int, Boolean] -> Unit, mutates;
-    // Typed from GTA V.
-    SetPositionForNullConvPed: "AUDIO", "SET_POSITION_FOR_NULL_CONV_PED", [Int, Float, Float, Float] -> Unit, mutates;
     SetScriptGfxDrawOrder: "GRAPHICS", "SET_SCRIPT_GFX_DRAW_ORDER", [Int] -> Unit, mutates;
     SetScriptWithNameHashAsNoLongerNeeded: "SCRIPT", "SET_SCRIPT_WITH_NAME_HASH_AS_NO_LONGER_NEEDED", [Hash] -> Unit, mutates;
     SetSequenceToRepeat: "TASK", "SET_SEQUENCE_TO_REPEAT", [Int, Int] -> Unit, mutates;
@@ -1107,7 +1113,6 @@ natives! {
     SpawnpointsIsSearchActive: "PED", "SPAWNPOINTS_IS_SEARCH_ACTIVE", [] -> Boolean, mutates;
     SpawnpointsIsSearchComplete: "PED", "SPAWNPOINTS_IS_SEARCH_COMPLETE", [] -> Boolean, mutates;
     SpawnpointsIsSearchFailed: "PED", "SPAWNPOINTS_IS_SEARCH_FAILED", [] -> Boolean, mutates;
-    SpawnpointsStartSearch: "PED", "SPAWNPOINTS_START_SEARCH", [Float, Float, Float, Float, Float, Int, Float, Int, Float] -> Unit, mutates;
     StartExpensiveSynchronousShapeTestLosProbe: "SHAPETEST", "START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE", [Vector, Vector, Int, Entity, Int] -> Int, mutates;
     StartPetrolTrailDecals: "GRAPHICS", "START_PETROL_TRAIL_DECALS", [Int, Int] -> Unit, mutates;
     StartShapeTestBox: "SHAPETEST", "START_SHAPE_TEST_BOX", [Vector, Vector, Vector, Int, Int, Entity, Int] -> Int, mutates;
@@ -1228,7 +1233,6 @@ natives! {
     WaypointPlaybackGetIsPaused: "TASK", "WAYPOINT_PLAYBACK_GET_IS_PAUSED", [Entity] -> Boolean, mutates;
     WaypointPlaybackPause: "TASK", "WAYPOINT_PLAYBACK_PAUSE", [Entity, Int, Int, Int] -> Unit, mutates;
     WaypointPlaybackResume: "TASK", "WAYPOINT_PLAYBACK_RESUME", [Entity, Boolean, Int, Int] -> Unit, mutates;
-    WaypointPlaybackStartShootingAtCoord: "TASK", "WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD", [Int, Int, Int, Int, Int, Int, Int] -> Unit, mutates;
     // Typed from GTA V.
     WaypointPlaybackStopAimingOrShooting: "TASK", "WAYPOINT_PLAYBACK_STOP_AIMING_OR_SHOOTING", [Entity] -> Unit, mutates;
     WaypointPlaybackUseDefaultSpeed: "TASK", "WAYPOINT_PLAYBACK_USE_DEFAULT_SPEED", [Entity] -> Unit, mutates;
@@ -1474,7 +1478,6 @@ natives! {
     PinMapEntity: "ENTITY", "_PIN_MAP_ENTITY", [Entity] -> Int, mutates;
     PlaySoundFromScriptedPedAmbientSpeech: "AUDIO", "_PLAY_SOUND_FROM_SCRIPTED_PED_AMBIENT_SPEECH", [Int] -> Int, mutates;
     QueueSavegameOperation: "MISC", "_QUEUE_SAVEGAME_OPERATION", [Int] -> Boolean, mutates;
-    RegisterHatedTargetsInArea: "PED", "_REGISTER_HATED_TARGETS_IN_AREA", [Entity, Float, Float, Float, Float] -> Unit, mutates;
     RemoveAmbientAvoidanceRestriction: "POPULATION", "_REMOVE_AMBIENT_AVOIDANCE_RESTRICTION", [Int] -> Unit, mutates;
     RemoveEntityFromEntityMask: "GRAPHICS", "_REMOVE_ENTITY_FROM_ENTITY_MASK", [Entity] -> Unit, mutates;
     RemoveMotionTypeAsset: "PED", "_REMOVE_MOTION_TYPE_ASSET", [Hash, Entity] -> Unit, mutates;
@@ -1505,7 +1508,6 @@ natives! {
     SetCarriablePickupLight: "ENTITY", "_SET_CARRIABLE_PICKUP_LIGHT", [Entity, Boolean] -> Unit, mutates;
     SetCurrentDefenseAgainstPlayersModifier: "PED", "_SET_CURRENT_DEFENSE_AGAINST_PLAYERS_MODIFIER", [Entity, Float] -> Unit, mutates;
     SetEntityCarryingFlag: "ENTITY", "_SET_ENTITY_CARRYING_FLAG", [Entity, Int, Boolean] -> Unit, mutates;
-    SetEntityCoordsAndHeadingNoOffset: "ENTITY", "_SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET", [Entity, Float, Float, Float, Float, Boolean, Boolean] -> Unit, mutates;
     SetEntityDisableFire: "ENTITY", "_SET_ENTITY_DISABLE_FIRE", [Entity, Boolean] -> Unit, mutates;
     SetEntityFadeIn: "ENTITY", "_SET_ENTITY_FADE_IN", [Entity] -> Unit, mutates;
     SetEntityFullyLooted: "ENTITY", "_SET_ENTITY_FULLY_LOOTED", [Entity, Boolean] -> Unit, mutates;
@@ -1526,7 +1528,6 @@ natives! {
     SetObjectInteractionPreset: "OBJECT", "_SET_OBJECT_INTERACTION_PRESET", [Entity, Int] -> Unit, mutates;
     SetObjectKickable: "OBJECT", "_SET_OBJECT_KICKABLE", [Entity, Boolean] -> Unit, mutates;
     SetObjectTargettableFocus: "OBJECT", "_SET_OBJECT_TARGETTABLE_FOCUS", [Entity, Boolean, Boolean] -> Unit, mutates;
-    SetPausemapCoordsWithRadius: "MAP", "_SET_PAUSEMAP_COORDS_WITH_RADIUS", [Float, Float, Float, Float] -> Unit, mutates;
     // Typed from RDR2, layout chosen by the wrapper's reads.
     SetPedActivateWoundEffect: "PED", "_SET_PED_ACTIVATE_WOUND_EFFECT", [Entity, Int, Int, Vector, Vector, Float] -> Unit, mutates;
     SetPedActivePlayerType: "PED", "_SET_PED_ACTIVE_PLAYER_TYPE", [Entity, Hash] -> Unit, mutates;
@@ -1965,6 +1966,24 @@ pub mod xbox_1_0_2_1 {
         (0x9CE61954D5D63565, Native::GetGroundZAndNormalFor3dCoord),
         (0xEBCABA7C80DBE5F2, Native::TaskVehicleDriveToDestination),
         (0x69A0F5D6F7600D04, Native::TaskVehicleDriveStraightToPoint),
+        (0xA88BA18B05AF086D, Native::AddVegModifierSphere),
+        (0x04C3BBD9F967B74C, Native::CreateModelHide),
+        (0x394591B3F36240B7, Native::HasEntityClearLosToCoord),
+        (0xBC7CEFEA7DA35C12, Native::IsPositionOccupied),
+        (0x611B6219061182BE, Native::SetCamCoord),
+        (0xF52878E69C20597E, Native::SetCamRot),
+        (0x0D0F4AF9CC1C3939, Native::SetPositionForNullConvPed),
+        (0x6F52AD9BD206FC73, Native::SpawnpointsStartSearch),
+        (
+            0x3362498EFA85DA30,
+            Native::WaypointPlaybackStartShootingAtCoord,
+        ),
+        (0x5C7123A3278C9102, Native::RegisterHatedTargetsInArea),
+        (
+            0xA3DF0FC3F6E71CA9,
+            Native::SetEntityCoordsAndHeadingNoOffset,
+        ),
+        (0xB8D738A41F77B3E7, Native::SetPausemapCoordsWithRadius),
         // generated: gen_named_natives.py (begin)
         (0x45D148872FEFFA2D, Native::ActivateAudioSlowmoMode),
         (0x0F1DF8CF8EFCEE52, Native::ActivatePhysics),
@@ -1974,7 +1993,6 @@ pub mod xbox_1_0_2_1 {
         (0x9B2B2FE927B56E85, Native::AddOwnedExplosion),
         (0xBBC6A9186A260B43, Native::AddPedToConversation),
         (0x2FC2D1758CCAB049, Native::AddPetrolTrailDecalInfo),
-        (0xA88BA18B05AF086D, Native::AddVegModifierSphere),
         (0xD1FA2EF6BD12A94F, Native::AllowMotionBlurDecay),
         (
             0x64792738A6157FF8,
@@ -2018,7 +2036,6 @@ pub mod xbox_1_0_2_1 {
         (0x15B993B9A8320786, Native::CreateCamera),
         (0xD81D29F467466460, Native::CreateCameraWithParams),
         (0xCCDFF9A55E50E9F7, Native::CreateItemset),
-        (0x04C3BBD9F967B74C, Native::CreateModelHide),
         (0xA8D551A92D36E5F4, Native::CreateNewScriptedConversation),
         (0xA839634604BFA34C, Native::CreateTrackedPoint),
         (0x2ED60EF9A6090A3E, Native::CreateVolumeAggregate),
@@ -2243,7 +2260,6 @@ pub mod xbox_1_0_2_1 {
         (0xD2AD278166CB163B, Native::HasEntityBeenDamagedByAnyPed),
         (0x219A3BDC96A283D9, Native::HasEntityBeenDamagedByAnyVehicle),
         (0xEEBC537984918413, Native::HasEntityBeenDamagedByEntity),
-        (0x394591B3F36240B7, Native::HasEntityClearLosToCoord),
         (0x38B06F0020E78AE1, Native::HasEntityCollidedWithAnything),
         (
             0xA1E703CED8FE2FE2,
@@ -2381,7 +2397,6 @@ pub mod xbox_1_0_2_1 {
         (0xE9977585D8076023, Native::IsPlayerTargettingEntity),
         (0x77C1B37ED58F4517, Native::IsPointInAngledArea),
         (0xEF3A3F140DA958AD, Native::IsPointInVolume),
-        (0xBC7CEFEA7DA35C12, Native::IsPositionOccupied),
         (0x020376BEFA4FF9E1, Native::IsProjectileInArea),
         (0x1EBDCA38FB69A046, Native::IsProjectileTypeInArea),
         (0x26129B3B0AE36455, Native::IsProjectileTypeWithinDistance),
@@ -2547,13 +2562,11 @@ pub mod xbox_1_0_2_1 {
         (0x9EC7FF3778D6A435, Native::SetCamActive),
         (0x783E537074EA51D6, Native::SetCamActiveWithInterp),
         (0x59FFED67E470C31A, Native::SetCamControlsMiniMapHeading),
-        (0x611B6219061182BE, Native::SetCamCoord),
         (0x09CFDEEEA1CD7E84, Native::SetCamFarClip),
         (0x77262BD6D89991A6, Native::SetCamFov),
         (0x9BE7E061BA0276EC, Native::SetCamMotionBlurStrength),
         (0x8D59EC9B56DBFD7D, Native::SetCamNearClip),
         (0x47C2B2F55B844000, Native::SetCamParams),
-        (0xF52878E69C20597E, Native::SetCamRot),
         (0x12BF570B582320B2, Native::SetCanAdjustGroundClearance),
         (0x057706287F9B98BB, Native::SetCanAutoVaultOnEntity),
         (0xF706C3B3DB512D59, Native::SetCanClimbOnEntity),
@@ -2701,7 +2714,6 @@ pub mod xbox_1_0_2_1 {
         (0x2DA8E55FBB349BB8, Native::SetPedWetnessHeight),
         (0x895CEAF912BFC7FF, Native::SetPlayerModel),
         (0x7E33202D1FBB8210, Native::SetPlayerSimulateAiming),
-        (0x0D0F4AF9CC1C3939, Native::SetPositionForNullConvPed),
         (0xE374C7EB303387C6, Native::SetScriptGfxDrawOrder),
         (
             0x9837C9E1AF8DC5EA,
@@ -2783,7 +2795,6 @@ pub mod xbox_1_0_2_1 {
         (0x69FFE0A1C398AF96, Native::SpawnpointsIsSearchActive),
         (0xCD5AC2445A790414, Native::SpawnpointsIsSearchComplete),
         (0x57F5E86D0BBA2172, Native::SpawnpointsIsSearchFailed),
-        (0x6F52AD9BD206FC73, Native::SpawnpointsStartSearch),
         (
             0x5CE1AA79C886F927,
             Native::StartExpensiveSynchronousShapeTestLosProbe,
@@ -2901,10 +2912,6 @@ pub mod xbox_1_0_2_1 {
         (0x2BC0FE348FEC8A58, Native::WaypointPlaybackGetIsPaused),
         (0x55F9012AF0CBDAB9, Native::WaypointPlaybackPause),
         (0xB3AB82D2DBB08F37, Native::WaypointPlaybackResume),
-        (
-            0x3362498EFA85DA30,
-            Native::WaypointPlaybackStartShootingAtCoord,
-        ),
         (
             0x14471D15B8105FBF,
             Native::WaypointPlaybackStopAimingOrShooting,
@@ -3212,7 +3219,6 @@ pub mod xbox_1_0_2_1 {
             Native::PlaySoundFromScriptedPedAmbientSpeech,
         ),
         (0x25B9A814D864F969, Native::QueueSavegameOperation),
-        (0x5C7123A3278C9102, Native::RegisterHatedTargetsInArea),
         (
             0xF4D6BEFD8B3D4C23,
             Native::RemoveAmbientAvoidanceRestriction,
@@ -3249,10 +3255,6 @@ pub mod xbox_1_0_2_1 {
             Native::SetCurrentDefenseAgainstPlayersModifier,
         ),
         (0x30B8EEA2E700CEEF, Native::SetEntityCarryingFlag),
-        (
-            0xA3DF0FC3F6E71CA9,
-            Native::SetEntityCoordsAndHeadingNoOffset,
-        ),
         (0x9D8C4DD8A91F8CA2, Native::SetEntityDisableFire),
         (0xBBFB173656E19306, Native::SetEntityFadeIn),
         (0x700167729430A0C2, Native::SetEntityFullyLooted),
@@ -3273,7 +3275,6 @@ pub mod xbox_1_0_2_1 {
         (0x010C80883550D433, Native::SetObjectInteractionPreset),
         (0x2B67D96048FE825B, Native::SetObjectKickable),
         (0xB8E55F715DD8ED17, Native::SetObjectTargettableFocus),
-        (0xB8D738A41F77B3E7, Native::SetPausemapCoordsWithRadius),
         (0x18E46995002AB260, Native::SetPedActivateWoundEffect),
         (0x378F4D204D7A52F1, Native::SetPedActivePlayerType),
         (0xE734F08A346BFE06, Native::SetPedBlackboardBool),

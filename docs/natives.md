@@ -2,7 +2,7 @@
 
 A native is a function the game's scripts call into the engine. Each one has a 64-bit hash. The supported executable uses small wrappers that check a status word, read arguments from 8-byte cells, call into the engine and write results. Palmhook calls those wrappers for you.
 
-The SDK catalog has 1,431 entries. In the supported title profile, 1,430 have verified wrapper layouts, including 281 written by hand and 1,149 generated. `GET_SCREEN_COORD_FROM_WORLD_COORD` is available in the demo backend only. The three checks below cover the 1,430 profiled wrappers.
+The SDK catalog has 1,431 entries. In the supported title profile, 1,430 have verified wrapper layouts, including 293 written by hand and 1,137 generated. `GET_SCREEN_COORD_FROM_WORLD_COORD` is available in the demo backend only. The three checks below cover the 1,430 profiled wrappers.
 
 ## Names
 

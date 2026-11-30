@@ -9,8 +9,9 @@
 
 ### SDK (`palmhook`)
 
-- `palmhook::hazards` lists natives that crashed the game or misbehaved in play, with the evidence (also in `docs/native-hazards.json`). The backend refuses a crashing one with the new `NativeError::Hazard` unless the runtime starts with `PALMHOOK_ALLOW_HAZARDS=1`. The first entries: `GET_CLOSEST_VEHICLE` crashed the game, and `IS_PED_BEING_ARRESTED` always returns false. The mod menu's **Into the nearest vehicle** uses `GET_CLOSEST_VEHICLE`, so it is refused too.
-- `TASK_VEHICLE_DRIVE_TO_DESTINATION` and `TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT` now take the destination as a vector. The generated layouts used RDR2's separate x, y and z, which put y in the vector's z and shifted every later argument. They are now written by hand (281 hand-written, 1,149 generated).
+- `palmhook::hazards` lists natives that crashed the game or misbehaved in play, with the evidence (also in `docs/native-hazards.json`). The backend refuses a crashing one with the new `NativeError::Hazard` unless the runtime starts with `PALMHOOK_ALLOW_HAZARDS=1`. The first entries: `GET_CLOSEST_VEHICLE` crashed the game, and `IS_PED_BEING_ARRESTED` always returns false.
+- `TASK_VEHICLE_DRIVE_TO_DESTINATION` and `TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT` now take the destination as a vector. The generated layouts used RDR2's separate x, y and z, which put y in the vector's z and shifted every later argument. They are now written by hand.
+- Twelve more natives the generator typed with separate x, y and z now take a vector where their wrappers load one, with the later arguments retyped from the wrappers' reads: `ADD_VEG_MODIFIER_SPHERE`, `CREATE_MODEL_HIDE`, `HAS_ENTITY_CLEAR_LOS_TO_COORD`, `IS_POSITION_OCCUPIED`, `SET_CAM_COORD`, `SET_CAM_ROT`, `SET_POSITION_FOR_NULL_CONV_PED`, `SPAWNPOINTS_START_SEARCH`, `WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD` (was seven integers), `_REGISTER_HATED_TARGETS_IN_AREA`, `_SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET` and `_SET_PAUSEMAP_COORDS_WITH_RADIUS`. Callers of the old layouts must pass a `vec3`. They are written by hand now (293 hand-written, 1,137 generated, 1,430 in all), and none has been called in game since. [In-game notes](docs/in-game-notes.md#fixed-layouts) lists the new arguments.
 
 ### Lua
 
@@ -23,6 +24,10 @@
 - Mods can keep data between runs: `vi.save(name, text)`, `vi.load(name)` and `vi.remove(name)` work on small files in the mod's own folder, `lua-data/<mod id>` beside the Lua mods folder. Names are plain file names, a file holds at most 1 MiB, and a mod keeps at most 32 files.
 - `vi.signature` ends with a `-- hazard:` note for natives on the hazard list.
 - New example `examples/lua/native-probe`: calls every read-only native once, one per tick, logs each call a tick before making it, and resumes past a crash with `vi.save` and `vi.load` where the host has them.
+
+### Mod menu
+
+- **Into nearest vehicle** finds the vehicle through an item set (`CREATE_ITEMSET`, `_GET_ENTITIES_NEAR_POINT` for vehicles within 50 m, then each item's entity and position, at most 64) and destroys the set on every path, instead of calling `GET_CLOSEST_VEHICLE`, which crashed the game and is now refused. The rest is unchanged: the player is warped into the driver's seat of the closest one. Not yet tried in game.
 
 ### Docs
 

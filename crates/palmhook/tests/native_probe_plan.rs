@@ -8,11 +8,6 @@
 
 use palmhook::{NATIVES, Native, ValueKind, hazards, scarlett};
 
-/// Read-only natives whose catalog layout puts scalars where the wrapper
-/// loads a 16-byte vector (the generator typed x, y and z as three floats).
-/// Their results would mean nothing until the layouts are fixed.
-const SUSPECT_LAYOUTS: &[&str] = &["HAS_ENTITY_CLEAR_LOS_TO_COORD", "IS_POSITION_OCCUPIED"];
-
 fn code(kind: ValueKind) -> Option<char> {
     Some(match kind {
         ValueKind::Entity => 'e',
@@ -57,9 +52,6 @@ fn plan() -> String {
             Some(hazard) if hazard.kind == hazards::HazardKind::Crash => {
                 Some(format!("hazard: {}", hazard.summary))
             }
-            _ if SUSPECT_LAYOUTS.contains(&info.name) => {
-                Some("catalog layout puts scalars where the wrapper reads a vector".into())
-            }
             _ => None,
         };
         out.push_str(&format!(
@@ -94,6 +86,9 @@ fn the_probe_plan_matches_the_catalog() {
     );
     // The crash is listed but skipped; nothing that changes the game is in it.
     assert!(file.contains("{ \"GET_CLOSEST_VEHICLE\", \"VEHICLE\", \"vfmi\", skip = "));
+    // The two read-only natives with fixed vector layouts are called again.
+    assert!(file.contains("{ \"HAS_ENTITY_CLEAR_LOS_TO_COORD\", \"ENTITY\", \"evbb\" },"));
+    assert!(file.contains("{ \"IS_POSITION_OCCUPIED\", \"MISC\", \"vfbbbbbeb\" },"));
     assert!(!file.contains("\"SET_ENTITY_HEALTH\""));
     // The Lua host allows at most 128 KiB per file.
     assert!(file.len() < 128 * 1024, "{} bytes", file.len());

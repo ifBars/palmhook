@@ -510,6 +510,49 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     // float, int, bool): vector at +0x20, floats at +0x30/+0x38, an int at
     // +0x40, and +0x48 tested for zero.
     spec!(TaskVehicleDriveStraightToPoint, 0x69A0F5D6F7600D04, 0x044C9390, 10 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg]),
+    // More natives first generated with separate x, y and z floats where the
+    // wrapper loads one 16-byte vector; the later cells shifted with them.
+    // ADD_VEG_MODIFIER_SPHERE(centre, radius, int, int, entity): vector at +0x00, a
+    // float at +0x10, ints at +0x18/+0x20, and a 16-byte handle at +0x28 that
+    // the engine resolves when it is not zero. Returns an int.
+    spec!(AddVegModifierSphere, 0xA88BA18B05AF086D, 0x03C05190, 7 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
+    // CREATE_MODEL_HIDE(centre, radius, model, bool, bool): vector at +0x00, a
+    // float at +0x10, the model at +0x18, and +0x20 and +0x28 tested for zero.
+    spec!(CreateModelHide, 0x04C3BBD9F967B74C, 0x03C06BC0, 6 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
+    // HAS_ENTITY_CLEAR_LOS_TO_COORD(entity, point, bool, bool): handle at +0x00,
+    // vector at +0x10, and +0x20 and +0x28 tested for zero.
+    spec!(HasEntityClearLosToCoord, 0x394591B3F36240B7, 0x03C0D220, 6 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg]),
+    // IS_POSITION_OCCUPIED(point, range, five bools, entity to ignore, bool):
+    // vector at +0x00, a float at +0x10, +0x18 to +0x38 tested for zero, a
+    // 16-byte handle at +0x40, and +0x50 tested for zero.
+    spec!(IsPositionOccupied, 0xBC7CEFEA7DA35C12, 0x03E8C290, 11 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x50: Arg]),
+    // SET_CAM_COORD(cam, position, bool): an int at +0x00, vector at +0x08, and
+    // +0x18 tested for zero.
+    spec!(SetCamCoord, 0x611B6219061182BE, 0x03CD6540, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg]),
+    // SET_CAM_ROT(cam, rotation, rotation order, bool): an int at +0x00, vector
+    // at +0x08, an int at +0x18, and +0x20 tested for zero.
+    spec!(SetCamRot, 0xF52878E69C20597E, 0x03CD67E0, 5 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg, 0x20: Arg]),
+    // SET_POSITION_FOR_NULL_CONV_PED(int, int, position): ints at +0x00/+0x08
+    // and a vector at +0x10.
+    spec!(SetPositionForNullConvPed, 0x0D0F4AF9CC1C3939, 0x04BF9220, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
+    // SPAWNPOINTS_START_SEARCH(centre, float, float, int, float, int, float,
+    // float): vector at +0x00, floats at +0x10/+0x18/+0x28/+0x38/+0x40 and
+    // ints at +0x20/+0x30.
+    spec!(SpawnpointsStartSearch, 0x6F52AD9BD206FC73, 0x04BDC280, 9 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg]),
+    // WAYPOINT_PLAYBACK_START_SHOOTING_AT_COORD(ped, target, bool, int, float):
+    // the ped handle at +0x00, vector at +0x10, +0x20 tested for zero, an int
+    // at +0x28 and a float at +0x30. The generator had seven ints.
+    spec!(WaypointPlaybackStartShootingAtCoord, 0x3362498EFA85DA30, 0x04A975E0, 7 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg]),
+    // _REGISTER_HATED_TARGETS_IN_AREA(ped, centre, radius, bool): handle at
+    // +0x00, vector at +0x10, a float at +0x20, and +0x28 tested for zero.
+    spec!(RegisterHatedTargetsInArea, 0x5C7123A3278C9102, 0x03CD5830, 6 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg]),
+    // _SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET(entity, position, heading, bool,
+    // bool, float): handle at +0x00, vector at +0x10, a float at +0x20, +0x28
+    // and +0x30 tested for zero, and a float at +0x38.
+    spec!(SetEntityCoordsAndHeadingNoOffset, 0xA3DF0FC3F6E71CA9, 0x03C135B0, 8 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg]),
+    // _SET_PAUSEMAP_COORDS_WITH_RADIUS(centre, radius, bool): vector at +0x00, a
+    // float at +0x10, and +0x18 tested for zero.
+    spec!(SetPausemapCoordsWithRadius, 0xB8D738A41F77B3E7, 0x044C3850, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
     // generated: gen_named_natives.py (begin)
     spec!(ActivateAudioSlowmoMode, 0x45D148872FEFFA2D, 0x04BF0730, 1 -> 0, [0x00: Arg]),
     spec!(ActivatePhysics, 0x0F1DF8CF8EFCEE52, 0x044FBB70, 2 -> 0, [0x00: Arg]),
@@ -519,7 +562,6 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(AddOwnedExplosion, 0x9B2B2FE927B56E85, 0x03C04BB0, 9 -> 0, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg]),
     spec!(AddPedToConversation, 0xBBC6A9186A260B43, 0x04BF0B50, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg]),
     spec!(AddPetrolTrailDecalInfo, 0x2FC2D1758CCAB049, 0x03C049B0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
-    spec!(AddVegModifierSphere, 0xA88BA18B05AF086D, 0x03C05190, 7 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg]),
     spec!(AllowMotionBlurDecay, 0xD1FA2EF6BD12A94F, 0x03CCD830, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(AnimpostfxIsPreloadingByStackhash, 0x64792738A6157FF8, 0x03C0EDD0, 1 -> 1, [0x00: Arg]),
     spec!(AnimpostfxStopAll, 0xB39B02DE99A9F5F2, 0x03C17330, 0 -> 0, []),
@@ -554,7 +596,6 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(CreateCamera, 0x15B993B9A8320786, 0x03CCFE80, 2 -> 1, [0x00: Arg, 0x08: Arg]),
     spec!(CreateCameraWithParams, 0xD81D29F467466460, 0x03CCFEE0, 8 -> 1, [0x00: Arg, 0x08: Arg, 0x18: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg]),
     spec!(CreateItemset, 0xCCDFF9A55E50E9F7, 0x03E83890, 1 -> 1, [0x00: Arg]),
-    spec!(CreateModelHide, 0x04C3BBD9F967B74C, 0x03C06BC0, 6 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(CreateNewScriptedConversation, 0xA8D551A92D36E5F4, 0x04BF3360, 1 -> 1, [0x00: Arg]),
     spec!(CreateTrackedPoint, 0xA839634604BFA34C, 0x03C06E50, 0 -> 1, []),
     spec!(CreateVolumeAggregate, 0x2ED60EF9A6090A3E, 0x04A802E0, 0 -> 1, []),
@@ -752,7 +793,6 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(HasEntityBeenDamagedByAnyPed, 0xD2AD278166CB163B, 0x03C0D050, 2 -> 1, [0x00: Arg]),
     spec!(HasEntityBeenDamagedByAnyVehicle, 0x219A3BDC96A283D9, 0x03C0D0B0, 2 -> 1, [0x00: Arg]),
     spec!(HasEntityBeenDamagedByEntity, 0xEEBC537984918413, 0x03C0D1A0, 6 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg]),
-    spec!(HasEntityClearLosToCoord, 0x394591B3F36240B7, 0x03C0D220, 6 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(HasEntityCollidedWithAnything, 0x38B06F0020E78AE1, 0x03C0D360, 2 -> 1, [0x00: Arg]),
     spec!(HasInstantFillVehiclePopulationFinished, 0xA1E703CED8FE2FE2, 0x04A88060, 0 -> 1, []),
     spec!(HasMotionTypeAssetLoaded, 0x5E332FCB7AB4364E, 0x04BCEE00, 3 -> 1, [0x00: Arg, 0x08: Arg]),
@@ -884,7 +924,6 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(IsPlayerTargettingEntity, 0xE9977585D8076023, 0x045033D0, 4 -> 1, [0x00: Arg, 0x08: Arg, 0x18: Arg]),
     spec!(IsPointInAngledArea, 0x77C1B37ED58F4517, 0x04C14290, 9 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg]),
     spec!(IsPointInVolume, 0xEF3A3F140DA958AD, 0x04A89530, 3 -> 1, [0x00: Arg, 0x08: Arg]),
-    spec!(IsPositionOccupied, 0xBC7CEFEA7DA35C12, 0x03E8C290, 11 -> 1, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg]),
     spec!(IsProjectileInArea, 0x020376BEFA4FF9E1, 0x03E8C350, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg]),
     spec!(IsProjectileTypeInArea, 0x1EBDCA38FB69A046, 0x03E8C430, 6 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(IsProjectileTypeWithinDistance, 0x26129B3B0AE36455, 0x03E8C510, 5 -> 1, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
@@ -1011,13 +1050,11 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetCamActive, 0x9EC7FF3778D6A435, 0x03CD64A0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetCamActiveWithInterp, 0x783E537074EA51D6, 0x03CD6440, 5 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(SetCamControlsMiniMapHeading, 0x59FFED67E470C31A, 0x03CD64F0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
-    spec!(SetCamCoord, 0x611B6219061182BE, 0x03CD6540, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetCamFarClip, 0x09CFDEEEA1CD7E84, 0x03CD65A0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetCamFov, 0x77262BD6D89991A6, 0x03CD6640, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetCamMotionBlurStrength, 0x9BE7E061BA0276EC, 0x03CD6690, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetCamNearClip, 0x8D59EC9B56DBFD7D, 0x03CD66E0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(SetCamParams, 0x47C2B2F55B844000, 0x03CD6730, 12 -> 0, [0x00: Arg, 0x08: Arg, 0x18: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x48: Arg, 0x50: Arg, 0x58: Arg]),
-    spec!(SetCamRot, 0xF52878E69C20597E, 0x03CD67E0, 5 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(SetCanAdjustGroundClearance, 0x12BF570B582320B2, 0x04A8E8C0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetCanAutoVaultOnEntity, 0x057706287F9B98BB, 0x03C12930, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetCanClimbOnEntity, 0xF706C3B3DB512D59, 0x03C129F0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
@@ -1120,7 +1157,6 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetPedWetnessHeight, 0x2DA8E55FBB349BB8, 0x04BDAC40, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPlayerModel, 0x895CEAF912BFC7FF, 0x044FCDC0, 3 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg]),
     spec!(SetPlayerSimulateAiming, 0x7E33202D1FBB8210, 0x04508250, 2 -> 0, [0x00: Arg, 0x08: Arg]),
-    spec!(SetPositionForNullConvPed, 0x0D0F4AF9CC1C3939, 0x04BF9220, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetScriptGfxDrawOrder, 0xE374C7EB303387C6, 0x03C15F20, 1 -> 0, [0x00: Arg]),
     spec!(SetScriptWithNameHashAsNoLongerNeeded, 0x9837C9E1AF8DC5EA, 0x04469BB0, 1 -> 0, [0x00: Arg]),
     spec!(SetSequenceToRepeat, 0x5BE1B518A738F30C, 0x044C3CA0, 2 -> 0, [0x00: Arg, 0x08: Arg]),
@@ -1172,7 +1208,6 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SpawnpointsIsSearchActive, 0x69FFE0A1C398AF96, 0x04BDC190, 0 -> 1, []),
     spec!(SpawnpointsIsSearchComplete, 0xCD5AC2445A790414, 0x04BDC1E0, 0 -> 1, []),
     spec!(SpawnpointsIsSearchFailed, 0x57F5E86D0BBA2172, 0x04BDC230, 0 -> 1, []),
-    spec!(SpawnpointsStartSearch, 0x6F52AD9BD206FC73, 0x04BDC280, 9 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg]),
     spec!(StartExpensiveSynchronousShapeTestLosProbe, 0x5CE1AA79C886F927, 0x04462E00, 8 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x28: Arg, 0x38: Arg]),
     spec!(StartPetrolTrailDecals, 0xAFB0FFCEB90DB929, 0x03C16E00, 2 -> 0, [0x00: Arg, 0x08: Arg]),
     spec!(StartShapeTestBox, 0x3BBFE2E701B99E9D, 0x044630A0, 11 -> 1, [0x00: Arg, 0x10: Arg, 0x20: Arg, 0x30: Arg, 0x38: Arg, 0x40: Arg, 0x50: Arg]),
@@ -1266,7 +1301,6 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(WaypointPlaybackGetIsPaused, 0x2BC0FE348FEC8A58, 0x04A972C0, 2 -> 1, [0x00: Arg]),
     spec!(WaypointPlaybackPause, 0x55F9012AF0CBDAB9, 0x04A973F0, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
     spec!(WaypointPlaybackResume, 0xB3AB82D2DBB08F37, 0x04A97480, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
-    spec!(WaypointPlaybackStartShootingAtCoord, 0x3362498EFA85DA30, 0x04A975E0, 7 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg]),
     spec!(WaypointPlaybackStopAimingOrShooting, 0x14471D15B8105FBF, 0x04A97810, 2 -> 0, [0x00: Arg]),
     spec!(WaypointPlaybackUseDefaultSpeed, 0x4ED2F7FF9A6627CB, 0x04A97880, 2 -> 0, [0x00: Arg]),
     spec!(WaypointRecordingGetNumPoints, 0xFE5F8DCBACBCACD3, 0x04A979D0, 2 -> 1, [0x00: Arg, 0x08: Out(0, 1)]),
@@ -1505,7 +1539,6 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(PinMapEntity, 0xBD3E412C555348BB, 0x03C0FB50, 2 -> 1, [0x00: Arg]),
     spec!(PlaySoundFromScriptedPedAmbientSpeech, 0xC38393964E7013EC, 0x04BF71A0, 1 -> 1, [0x00: Arg]),
     spec!(QueueSavegameOperation, 0x25B9A814D864F969, 0x03E8EB30, 1 -> 1, [0x00: Arg]),
-    spec!(RegisterHatedTargetsInArea, 0x5C7123A3278C9102, 0x03CD5830, 6 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg]),
     spec!(RemoveAmbientAvoidanceRestriction, 0xF4D6BEFD8B3D4C23, 0x04505500, 1 -> 0, [0x00: Arg]),
     spec!(RemoveEntityFromEntityMask, 0x800ACB87A9587917, 0x03C10F60, 2 -> 0, [0x00: Arg]),
     spec!(RemoveMotionTypeAsset, 0xBB6F93202184D4BE, 0x04BD4040, 3 -> 0, [0x00: Arg, 0x08: Arg]),
@@ -1536,7 +1569,6 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetCarriablePickupLight, 0x2142081B5B71B7FE, 0x03C12A50, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetCurrentDefenseAgainstPlayersModifier, 0x02B214F5F961220E, 0x04BDD350, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetEntityCarryingFlag, 0x30B8EEA2E700CEEF, 0x03C13410, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
-    spec!(SetEntityCoordsAndHeadingNoOffset, 0xA3DF0FC3F6E71CA9, 0x03C135B0, 8 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x28: Arg, 0x30: Arg, 0x38: Arg]),
     spec!(SetEntityDisableFire, 0x9D8C4DD8A91F8CA2, 0x03C13800, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetEntityFadeIn, 0xBBFB173656E19306, 0x03C139A0, 2 -> 0, [0x00: Arg]),
     spec!(SetEntityFullyLooted, 0x700167729430A0C2, 0x03C13A60, 3 -> 0, [0x00: Arg, 0x10: Arg]),
@@ -1557,7 +1589,6 @@ pub const XBOX_1_0_2_1: &[WrapperSpec] = &[
     spec!(SetObjectInteractionPreset, 0x010C80883550D433, 0x04C171F0, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetObjectKickable, 0x2B67D96048FE825B, 0x04C17370, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetObjectTargettableFocus, 0xB8E55F715DD8ED17, 0x04C17560, 4 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg]),
-    spec!(SetPausemapCoordsWithRadius, 0xB8D738A41F77B3E7, 0x044C3850, 4 -> 0, [0x00: Arg, 0x08: Arg, 0x10: Arg, 0x18: Arg]),
     spec!(SetPedActivateWoundEffect, 0x18E46995002AB260, 0x04BD5A60, 9 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg, 0x30: Arg, 0x40: Arg]),
     spec!(SetPedActivePlayerType, 0x378F4D204D7A52F1, 0x04BD7860, 3 -> 0, [0x00: Arg, 0x10: Arg]),
     spec!(SetPedBlackboardBool, 0xE734F08A346BFE06, 0x04BD7BF0, 5 -> 0, [0x00: Arg, 0x10: Arg, 0x18: Arg, 0x20: Arg]),
