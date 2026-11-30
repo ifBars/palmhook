@@ -180,7 +180,7 @@ Label options, all optional:
 - `shadow`: `true` adds a soft dark offset, for text straight over the world.
 - `tracking`: extra pixels between letters.
 
-Key cap options are `size` (the cap's height, default 22) and `filled` (`true`, the default, is a white cap with dark text; `false` is an outline with white text). With `pad = true` the label is a controller button, a name or `vi.pad` value, drawn as the button: A, B, X and Y as green, red, blue and yellow discs, `LB`, `RB`, `LT`, `RT`, `START` and `BACK` as rounded caps, `LS` and `RS` as sticks, and `UP`, `DOWN`, `LEFT` and `RIGHT` as a D-pad with that arm lit. Face buttons, sticks and the D-pad are `size` square.
+Key cap options are `size` (the cap's height, default 22) and `filled` (`true`, the default, is a white cap with dark text; `false` is an outline with white text). With `pad = true` the label is a controller button, a name or `vi.pad` value, drawn as the button: A, B, X and Y as white discs with dark letters, like the game's own prompts (add `colors = true` for green, red, blue and yellow), `LB`, `RB`, `LT`, `RT`, `START` and `BACK` as rounded caps, `LS` and `RS` as sticks, and `UP`, `DOWN`, `LEFT` and `RIGHT` as a D-pad with that arm lit. Face buttons, sticks and the D-pad are `size` square.
 
 The menu's colours, as `0xRRGGBBAA`: white text, `0x26162CFF` ink on white, `0xF070ACFF` pink accents, and a panel from `0x3A1C42EC` at the top to `0x683264E6` at the bottom.
 

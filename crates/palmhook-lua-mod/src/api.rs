@@ -995,6 +995,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<(Table, Fu
                     }
                 };
                 let filled = flag("filled")?.unwrap_or(true);
+                let colors = flag("colors")?.unwrap_or(false);
                 let button = match flag("pad")? {
                     Some(true) => Some(pad_glyph(&key)?),
                     _ => None,
@@ -1025,6 +1026,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<(Table, Fu
                     filled,
                     width,
                     pad: button,
+                    colors,
                 }));
                 Ok(f64::from(width))
             },

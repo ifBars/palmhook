@@ -242,6 +242,7 @@ pub(crate) fn draw(
             key_w,
             true,
             button,
+            false,
         );
         let label_w = writer.width(Font::Display, label, prompt_px, 0.5 * s);
         let label_x = key_x - 8.0 * s - label_w;

@@ -1883,6 +1883,7 @@ fn compose_time() {
                 filled: true,
                 width,
                 pad: None,
+                colors: false,
             }));
         }
         items
@@ -2466,15 +2467,16 @@ fn the_menu_footer_shows_the_buttons_of_the_device_used_last() {
     assert!(rig.host.shows.borrow().last().unwrap().1 == keyboard);
     assert!(inputs(&rig).is_empty());
 
-    // The footer's right end: the B button's red at the bottom right.
+    // The footer's right end: the B button, a white disc like the game's own
+    // prompts, at the bottom right.
     let picture = &gamepad;
     let pixel = |px: u32, py: u32| {
         let at = ((py * picture.width() + px) * 4) as usize;
         picture.pixels()[at..at + 4].to_vec()
     };
     let foot_mid = picture.height() - 28 - 17;
-    let red = pixel(picture.width() - 28 - 4, foot_mid);
-    assert!(red[0] > 150 && red[1] < 90 && red[2] < 90, "{red:?}");
+    let white = pixel(picture.width() - 28 - 4, foot_mid);
+    assert!(white[0] > 200 && white[1] > 200 && white[2] > 200, "{white:?}");
 }
 
 #[test]
@@ -2483,11 +2485,12 @@ fn pad_key_caps_draw_controller_glyphs() {
     rig.add(
         "m",
         r#"return function(vi)
-            assert(vi.draw_keycap(10, 10, "A", { pad = true, size = 40 }) == 40)
+            assert(vi.draw_keycap(10, 10, "A", { pad = true, size = 40, colors = true }) == 40)
             assert(vi.draw_keycap(60, 10, vi.pad.UP, { pad = true, size = 40 }) == 40)
             local lb = vi.draw_keycap(110, 10, "lb", { pad = true, size = 40 })
             assert(lb > 50 and lb < 80, lb)
-            assert(vi.draw_keycap(200, 10, "Y", { pad = true, size = 40, filled = false }) == 40)
+            assert(vi.draw_keycap(200, 10, "Y", { pad = true, size = 40, filled = false, colors = true }) == 40)
+            vi.draw_keycap(300, 10, "B", { pad = true, size = 40 })
             -- Without pad = true a number is the key's text.
             assert(vi.draw_keycap(250, 10, 5) >= 22)
             for _, bad in ipairs({ "A+B", "Q", vi.pad.RB | vi.pad.LEFT }) do
@@ -2506,7 +2509,13 @@ fn pad_key_caps_draw_controller_glyphs() {
         let at = (((py - y) * picture.width() as i32 + (px - x)) * 4) as usize;
         picture.pixels()[at..at + 4].to_vec()
     };
-    // A: a green disc; its letter is white.
+    // The default face style is the game's: a white disc (B at x 300).
+    let white = pixel(306, 30);
+    assert!(
+        white[0] > 220 && white[1] > 220 && white[2] > 220,
+        "{white:?}"
+    );
+    // A: a green disc with colors = true; its letter is white.
     let green = pixel(16, 30);
     assert!(
         green[1] > 140 && green[0] < 120 && green[2] < 100,

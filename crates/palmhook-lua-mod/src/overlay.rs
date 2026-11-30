@@ -179,6 +179,9 @@ pub(crate) struct Keycap {
     pub filled: bool,
     pub width: f32,
     pub pad: Option<u32>,
+    /// Face buttons in the controller's own colours instead of the game's
+    /// white prompts.
+    pub colors: bool,
 }
 
 /// A filled rectangle, a vertical gradient when `bottom` is set.
@@ -567,6 +570,7 @@ fn draw_pad_glyph(
     size: f32,
     width: f32,
     filled: bool,
+    colors: bool,
 ) {
     let line = (size / 16.0).max(1.0);
     let text = glyph_text(button);
@@ -576,6 +580,26 @@ fn draw_pad_glyph(
         writer.draw(pixmap, Font::Display, text, cx - w / 2.0, cy, px, 0.0, ink);
     };
     match glyph(button) {
+        // The game's own prompts are white discs with dark letters (and white
+        // rings when outlined); `colors` asks for the controller's colours.
+        Glyph::Face(_) if !colors => {
+            let disc = PathBuilder::from_circle(cx, cy, r - 0.5);
+            if filled {
+                if let Some(disc) = &disc {
+                    fill_path(pixmap, disc, palette::white(1.0));
+                    stroke_path(pixmap, disc, line, Color::from_rgba8(0, 0, 0, 70));
+                }
+                centred(writer, pixmap, size * 0.62, palette::ink());
+            } else {
+                if let Some(disc) = &disc {
+                    fill_path(pixmap, disc, glyph_backing());
+                }
+                if let Some(ring) = PathBuilder::from_circle(cx, cy, r - line) {
+                    stroke_path(pixmap, &ring, 1.5 * line, palette::white(1.0));
+                }
+                centred(writer, pixmap, size * 0.62, palette::white(1.0));
+            }
+        }
         Glyph::Face(colour) => {
             let disc = PathBuilder::from_circle(cx, cy, r - 0.5);
             if filled {
@@ -649,9 +673,10 @@ pub(crate) fn draw_keycap(
     width: f32,
     filled: bool,
     pad: Option<u32>,
+    colors: bool,
 ) {
     if let Some(button) = pad {
-        draw_pad_glyph(pixmap, writer, button, x, y, size, width, filled);
+        draw_pad_glyph(pixmap, writer, button, x, y, size, width, filled, colors);
         return;
     }
     let mut canvas = Canvas { pixmap, s: 1.0 };
@@ -826,6 +851,7 @@ pub(crate) fn compose(
                 cap.width,
                 cap.filled,
                 cap.pad,
+                cap.colors,
             ),
             Item::Menu(frame, device) => {
                 let place = menus.place(frame);
