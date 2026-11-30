@@ -7,6 +7,20 @@
 - The VIctory-NVIDIA adapter targets v2026.11.28.03 (`f4608f0`), which is v2026.11.28.01 plus an optional mouse-and-keyboard mode. Keys a mod captures are also kept from that mode. Setup now recognizes that release's `victory.exe`. v2026.11.29.01 is not supported: it has many reports of crashes and stalls upstream.
 - The VIctory-NVIDIA install guide warns that VIctory-NVIDIA's own `%LOCALAPPDATA%\victory\mods` folder is not Palmhook's.
 
+### SDK (`palmhook`)
+
+- `palmhook::hazards` lists natives that crashed the game or misbehaved in play, with the evidence (also in `docs/native-hazards.json`). The backend refuses a crashing one with the new `NativeError::Hazard` unless the runtime starts with `PALMHOOK_ALLOW_HAZARDS=1`. The first entries: `GET_CLOSEST_VEHICLE` crashed the game, and `IS_PED_BEING_ARRESTED` always returns false. The mod menu's **Into the nearest vehicle** uses `GET_CLOSEST_VEHICLE`, so it is refused too.
+- `TASK_VEHICLE_DRIVE_TO_DESTINATION` and `TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT` now take the destination as a vector. The generated layouts used RDR2's separate x, y and z, which put y in the vector's z and shifted every later argument. They are now written by hand (281 hand-written, 1,149 generated).
+
+### Lua
+
+- `vi.signature` ends with a `-- hazard:` note for natives on the hazard list.
+- New example `examples/lua/native-probe`: calls every read-only native once, one per tick, logs each call a tick before making it, and resumes past a crash with `vi.save` and `vi.load` where the host has them.
+
+### Docs
+
+- New [In-game notes](docs/in-game-notes.md): what natives did in a police mod's unattended runs on VIctory-NVIDIA v2026.11.29.05, including item-set discovery, relationship groups, wanted level, hands-up, cuffs, seating, temporary vehicle actions and fleeing.
+
 ### Native explorer
 
 - 552 natives the scripts call only by hash now show a probable name (105 before), and 2,325 more show a community label describing them. Names from [openrage](https://github.com/ragetools/openrage) and the [scripthook-vi native database](https://github.com/modpapi/scripthook-vi) are added only when they sort inside the native's wrapper-order window, through the new `tools/merge_native_names.py`. Each shows its source and confidence. Every native with named neighbours also shows the two names its real name sorts between.

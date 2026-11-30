@@ -1919,6 +1919,31 @@ function natives.GET_WANTED_LEVEL_THRESHOLD(value) end
 ---@return vec3? normal
 function natives.GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD(vector) end
 
+---TASK · TASK_VEHICLE_DRIVE_TO_DESTINATION · `0xEBCABA7C80DBE5F2`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param entity Entity?
+---@param entity2 Entity?
+---@param vector vec3
+---@param number number
+---@param value integer
+---@param value2 integer
+---@param number2 number
+---@param number3 number
+---@param flag boolean
+---@param flag2 boolean
+function natives.TASK_VEHICLE_DRIVE_TO_DESTINATION(entity, entity2, vector, number, value, value2, number2, number3, flag, flag2) end
+
+---TASK · TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT · `0x69A0F5D6F7600D04`
+---Changes the game: needs `VI_COMPANION_MUTATION=1`.
+---@param entity Entity?
+---@param entity2 Entity?
+---@param vector vec3
+---@param number number
+---@param number2 number
+---@param value integer
+---@param flag boolean
+function natives.TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT(entity, entity2, vector, number, number2, value, flag) end
+
 ---AUDIO · ACTIVATE_AUDIO_SLOWMO_MODE · `0x45D148872FEFFA2D`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
 ---@param hash integer|string
@@ -6534,33 +6559,6 @@ function natives.TASK_VEHICLE_AIM_AT_COORD(entity, vector) end
 ---@param entity2 Entity?
 function natives.TASK_VEHICLE_AIM_AT_PED(entity, entity2) end
 
----TASK · TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT · `0x69A0F5D6F7600D04`
----Changes the game: needs `VI_COMPANION_MUTATION=1`.
----@param entity Entity?
----@param entity2 Entity?
----@param number number
----@param number2 number
----@param number3 number
----@param number4 number
----@param number5 number
----@param value integer
-function natives.TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT(entity, entity2, number, number2, number3, number4, number5, value) end
-
----TASK · TASK_VEHICLE_DRIVE_TO_DESTINATION · `0xEBCABA7C80DBE5F2`
----Changes the game: needs `VI_COMPANION_MUTATION=1`.
----@param entity Entity?
----@param entity2 Entity?
----@param number number
----@param number2 number
----@param number3 number
----@param number4 number
----@param value integer
----@param value2 integer
----@param number5 number
----@param number6 number
----@param flag boolean
-function natives.TASK_VEHICLE_DRIVE_TO_DESTINATION(entity, entity2, number, number2, number3, number4, value, value2, number5, number6, flag) end
-
 ---TASK · TASK_VEHICLE_ESCORT · `0xA0CFDBFFF0591B48`
 ---Changes the game: needs `VI_COMPANION_MUTATION=1`.
 ---@param entity Entity?
@@ -9999,6 +9997,8 @@ vi.get_final_rendered_cam_coord = natives.GET_FINAL_RENDERED_CAM_COORD
 vi.get_final_rendered_cam_rot = natives.GET_FINAL_RENDERED_CAM_ROT
 vi.get_wanted_level_threshold = natives.GET_WANTED_LEVEL_THRESHOLD
 vi.get_ground_z_and_normal_for_3d_coord = natives.GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD
+vi.task_vehicle_drive_to_destination = natives.TASK_VEHICLE_DRIVE_TO_DESTINATION
+vi.task_vehicle_drive_straight_to_point = natives.TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT
 vi.activate_audio_slowmo_mode = natives.ACTIVATE_AUDIO_SLOWMO_MODE
 vi.activate_physics = natives.ACTIVATE_PHYSICS
 vi.add_entity_to_audio_mix_group = natives.ADD_ENTITY_TO_AUDIO_MIX_GROUP
@@ -10719,8 +10719,6 @@ vi.task_use_nearest_scenario_chain_to_coord = natives.TASK_USE_NEAREST_SCENARIO_
 vi.task_use_nearest_scenario_to_coord_warp = natives.TASK_USE_NEAREST_SCENARIO_TO_COORD_WARP
 vi.task_vehicle_aim_at_coord = natives.TASK_VEHICLE_AIM_AT_COORD
 vi.task_vehicle_aim_at_ped = natives.TASK_VEHICLE_AIM_AT_PED
-vi.task_vehicle_drive_straight_to_point = natives.TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT
-vi.task_vehicle_drive_to_destination = natives.TASK_VEHICLE_DRIVE_TO_DESTINATION
 vi.task_vehicle_escort = natives.TASK_VEHICLE_ESCORT
 vi.task_vehicle_goto_navmesh = natives.TASK_VEHICLE_GOTO_NAVMESH
 vi.task_vehicle_mission = natives.TASK_VEHICLE_MISSION

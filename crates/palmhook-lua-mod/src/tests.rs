@@ -1006,6 +1006,7 @@ fn unknown_and_unsupported_natives_are_absent_or_raise() {
             assert(vi.signature("GET_VEHICLE_TRAILER_VEHICLE") == "GET_VEHICLE_TRAILER_VEHICLE(entity) -> boolean, entity or nil")
             assert(vi.signature("DELETE_PED") == "DELETE_PED(entity)")
             assert(vi.signature("NOT_A_NATIVE") == nil)
+            assert(vi.signature("IS_PED_BEING_ARRESTED") == "IS_PED_BEING_ARRESTED(entity) -> boolean -- hazard: always returns false")
 
             -- Wrong arguments name the argument and show the usage.
             ok, message = pcall(vi.natives.GET_ENTITY_COORDS, 42)
@@ -1787,6 +1788,84 @@ fn speedometer_shows_speed_only_in_a_vehicle() {
     rig.game.in_vehicle = false;
     rig.ticks(10);
     assert_eq!(rig.host.hides.get(), 1);
+}
+
+const PROBE_FILES: [&str; 4] = ["mod.json", "mod.lua", "plan.lua", "state.lua"];
+
+#[test]
+fn native_probe_announces_each_call_a_tick_ahead_and_skips_hazards() {
+    let mut rig = Rig::new("probe").mutation();
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/lua/native-probe");
+    let to = rig.dir.path().join("native-probe");
+    std::fs::create_dir_all(&to).unwrap();
+    for name in PROBE_FILES {
+        std::fs::copy(from.join(name), to.join(name)).unwrap();
+    }
+    let announced = |rig: &Rig| rig.host.logged("probe: calling GET_ENTITY_HEADING(player)");
+    let (mut most, mut ticks) = (0, 0);
+    while !rig.host.logged("probe: done") && ticks < 3000 {
+        let calls = rig.game.calls.len();
+        let was_announced = announced(&rig);
+        rig.tick();
+        ticks += 1;
+        most = most.max(rig.game.calls.len() - calls);
+        if announced(&rig) && !was_announced {
+            // Logged this tick, called on the next one.
+            assert!(rig.game.calls_to(Native::GetEntityHeading).is_empty());
+            rig.tick();
+            assert_eq!(rig.game.calls_to(Native::GetEntityHeading).len(), 1);
+        }
+    }
+    assert!(rig.host.logged("probe: done ok="), "{:?}", rig.host.lines());
+    assert_eq!(rig.state("native-probe"), "running");
+    // The player lookup and one probe call per tick at most.
+    assert!(most <= 2, "{most} calls in one tick");
+    assert!(rig.host.logged("probe: GET_ENTITY_HEADING -> "));
+    // The crash on the hazard list is recorded, never called.
+    assert!(rig.game.calls_to(Native::GetClosestVehicle).is_empty());
+    // Nothing changes the game but the probe's own item sets.
+    for (native, _) in &rig.game.calls {
+        assert!(
+            !native.info().mutates
+                || matches!(native, Native::CreateItemset | Native::DestroyItemset),
+            "{native:?}"
+        );
+    }
+    assert_eq!(rig.game.calls_to(Native::DestroyItemset).len(), 2);
+}
+
+#[test]
+fn native_probe_state_resumes_past_a_crash() {
+    let mut rig = Rig::new("probe-state");
+    rig.add(
+        "probe-state",
+        r#"
+        local state = require("state")
+        -- The last run ended while GET_X was running.
+        local saved = state.encode_state(10, 3, "GET_X", "player")
+        local next_step, results, crashed, done = state.resume(saved, json.encode({ A = { ok = true } }), 10)
+        assert(next_step == 3 and crashed == "GET_X" and not done)
+        assert(results.A.ok and state.crashed(results, "GET_X") and results.GET_X.args == "player")
+        assert(not state.crashed(results, "A"))
+        -- A save from another plan starts over; a clean stop has no crash.
+        assert(state.resume(saved, nil, 11) == 1)
+        local _, _, none = state.resume(state.encode_state(10, 4), "{}", 10)
+        assert(none == nil)
+        local _, _, _, finished = state.resume(state.encode_state(10, 11, nil, nil, true), "{}", 10)
+        assert(finished)
+        assert(state.resume(nil, nil, 10) == 1)
+        vi.log("STATE OK")
+        return function() end
+        "#,
+    );
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/lua/native-probe");
+    std::fs::copy(
+        from.join("state.lua"),
+        rig.dir.path().join("probe-state/state.lua"),
+    )
+    .unwrap();
+    rig.tick();
+    assert!(rig.host.logged("STATE OK"), "{:?}", rig.host.lines());
 }
 
 fn selftest_lines(rig: &Rig) -> Vec<String> {

@@ -2,7 +2,7 @@
 
 A native is a function the game's scripts call into the engine. Each one has a 64-bit hash. The supported executable uses small wrappers that check a status word, read arguments from 8-byte cells, call into the engine and write results. Palmhook calls those wrappers for you.
 
-The SDK catalog has 1,431 entries. In the supported title profile, 1,430 have verified wrapper layouts, including 279 written by hand and 1,151 generated. `GET_SCREEN_COORD_FROM_WORLD_COORD` is available in the demo backend only. The three checks below cover the 1,430 profiled wrappers.
+The SDK catalog has 1,431 entries. In the supported title profile, 1,430 have verified wrapper layouts, including 281 written by hand and 1,149 generated. `GET_SCREEN_COORD_FROM_WORLD_COORD` is available in the demo backend only. The three checks below cover the 1,430 profiled wrappers.
 
 ## Names
 
@@ -96,7 +96,11 @@ Every native in the SDK passed three checks against the game executable. You can
 
 At start-up a mod checks each wrapper again in the mapped image (`palmhook::scarlett::wrapper_matches`) and uses only the ones that pass. The mod menu logs how many passed.
 
-These checks show that the SDK talks to each wrapper correctly. They do not show what a native does in the game. That is only known for natives someone has watched in play, such as the mod menu's verified items.
+These checks show that the SDK talks to each wrapper correctly. They do not show what a native does in the game. That is only known for natives someone has watched in play, such as the mod menu's verified items and the natives in [In-game notes](in-game-notes.md).
+
+## Natives that crash or misbehave
+
+Some natives pass all three checks and still crash the game or do nothing useful. `palmhook::hazards::HAZARDS` lists them, with the evidence and the build it came from; [`native-hazards.json`](native-hazards.json) holds the same list for tools, and [In-game notes](in-game-notes.md#natives-that-crash-or-misbehave) explains each one. The backend refuses a native that crashed the game with `NativeError::Hazard` before the wrapper runs. Start the runtime with `PALMHOOK_ALLOW_HAZARDS=1` to call it anyway. Natives that only misbehave still run.
 
 The emulator needs Python with `pefile`, `capstone` and `unicorn`. Unicorn lacks 256-bit AVX moves; the script carries those out itself.
 

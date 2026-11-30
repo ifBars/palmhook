@@ -15,6 +15,9 @@ pub mod companion;
 /// data with script use counts and loadout contents.
 #[allow(clippy::unreadable_literal)]
 pub mod hashes;
+/// Natives that crashed the game or misbehaved in play, and the opt-in that
+/// lets a crashing one run anyway.
+pub mod hazards;
 pub mod scarlett;
 
 use std::{error::Error, fmt, marker::PhantomData, rc::Rc};
@@ -184,6 +187,9 @@ pub enum NativeError {
     HandleTableFull,
     /// The adapter could not make the call (no title context, failed check).
     CallFailed,
+    /// The native crashed the game in testing ([`hazards::HAZARDS`]) and the
+    /// launch did not set `PALMHOOK_ALLOW_HAZARDS=1`.
+    Hazard(Native),
 }
 
 impl fmt::Display for NativeError {
@@ -221,6 +227,13 @@ impl fmt::Display for NativeError {
             ),
             Self::HandleTableFull => f.write_str("too many live handles"),
             Self::CallFailed => f.write_str("the adapter could not make the native call"),
+            Self::Hazard(native) => write!(
+                f,
+                "{} {}; refused unless the launch sets {}=1",
+                native.info().name,
+                hazards::hazard(*native).map_or("is known to crash the game", |h| h.summary),
+                hazards::ALLOW_HAZARDS_ENV
+            ),
         }
     }
 }

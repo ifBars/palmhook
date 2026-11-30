@@ -229,7 +229,15 @@ pub(crate) fn signature(native: Native) -> String {
     } else {
         format!("{separator}{}", outputs.join(", "))
     };
-    format!("{}({}){result}{outputs}", info.name, arguments.join(", "))
+    // Known crashes and stubs, after a Lua comment marker.
+    let hazard = palmhook::hazards::hazard(native)
+        .map(|hazard| format!(" -- {}", hazard.note()))
+        .unwrap_or_default();
+    format!(
+        "{}({}){result}{outputs}{hazard}",
+        info.name,
+        arguments.join(", ")
+    )
 }
 
 fn type_name(value: &Value) -> &'static str {

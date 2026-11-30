@@ -18,6 +18,7 @@ export const DOC_PAGES = [
   "install/request-a-runtime.md",
   "first-mod.md",
   "natives.md",
+  "in-game-notes.md",
   "mod-menu.md",
   "companion-abi.md",
   "lua.md",

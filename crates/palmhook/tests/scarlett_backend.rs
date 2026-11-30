@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use palmhook::{
     EntityRef, GroundHit, ModelHash, Native, NativeContext, NativeError, Value, ValueKind, Vector3,
-    joaat,
+    hazards, joaat,
     scarlett::{
         ARG_CELLS, FieldSource, MutationPolicy, RESULT_CELLS, SCRATCH_CELLS, ScarlettBackend,
         WrapperInvoker, XBOX_1_0_2_1, spec,
@@ -221,6 +221,15 @@ impl WrapperInvoker for FakeTitle {
                 unsafe { target.write(LUCIA_PED) };
                 results[0] = 1;
             }
+            // GET_CLOSEST_VEHICLE: reached only with hazards allowed.
+            0x04A824C0 => {
+                results[0] = LUCIA_PED[0];
+                results[1] = LUCIA_PED[1];
+            }
+            // IS_PED_BEING_ARRESTED: the real wrapper always writes 0.
+            0x044C0500 => results[0] = 0,
+            // TASK_VEHICLE_DRIVE_TO_DESTINATION, _STRAIGHT_TO_POINT: no result.
+            0x044C9250 | 0x044C9390 => {}
             other => panic!("unexpected wrapper {other:#x}"),
         }
         Ok(())
@@ -654,4 +663,104 @@ fn hand_reviewed_pointer_outputs_decode() {
         .unwrap();
     assert!(natives.does_entity_exist(target).unwrap());
     assert_ne!(target, jason);
+}
+
+#[test]
+fn natives_that_crashed_the_game_are_refused_unless_allowed() {
+    let centre = Vector3::new(1.0, 2.0, 3.0);
+    let mut refusing = backend(MutationPolicy::Deny);
+    let mut natives = NativeContext::new(&mut refusing);
+    assert!(natives.supports(Native::GetClosestVehicle));
+    let refused = natives.get_closest_vehicle(centre, 45.0, ModelHash(0), 70);
+    assert_eq!(refused, Err(NativeError::Hazard(Native::GetClosestVehicle)));
+    let message = refused.unwrap_err().to_string();
+    assert!(
+        message.starts_with("GET_CLOSEST_VEHICLE crashed the game"),
+        "{message}"
+    );
+    assert!(message.contains("PALMHOOK_ALLOW_HAZARDS=1"), "{message}");
+    // A native that only misbehaves still runs.
+    let jason = natives.player_ped_id().unwrap();
+    assert_eq!(
+        natives.invoke(Native::IsPedBeingArrested, &[Value::Entity(jason)]),
+        Ok(Value::Boolean(false))
+    );
+    assert!(refusing.invoker().calls.iter().all(|c| c.0 != 0x04A824C0));
+
+    let mut allowed = self::backend(MutationPolicy::Deny).with_hazards_allowed(true);
+    let mut natives = NativeContext::new(&mut allowed);
+    let found = natives
+        .get_closest_vehicle(centre, 45.0, ModelHash(0), 70)
+        .unwrap();
+    assert!(!found.is_none());
+    assert_eq!(
+        hazards::hazard(Native::GetClosestVehicle).map(|h| h.kind),
+        Some(hazards::HazardKind::Crash)
+    );
+}
+
+#[test]
+fn drive_tasks_send_the_destination_as_one_vector() {
+    let mut backend = backend(MutationPolicy::Allow);
+    let mut natives = NativeContext::new(&mut backend);
+    let jason = natives.player_ped_id().unwrap();
+    let to = Value::Vector(Vector3::new(100.0, -200.0, 30.0));
+    natives
+        .invoke(
+            Native::TaskVehicleDriveToDestination,
+            &[
+                Value::Entity(jason),
+                Value::Entity(jason),
+                to,
+                Value::Float(20.0),
+                Value::Int(0x0010_0014),
+                Value::Int(6),
+                Value::Float(5.0),
+                Value::Float(2.0),
+                Value::Boolean(false),
+                Value::Boolean(true),
+            ],
+        )
+        .unwrap();
+    natives
+        .invoke(
+            Native::TaskVehicleDriveStraightToPoint,
+            &[
+                Value::Entity(jason),
+                Value::Entity(jason),
+                to,
+                Value::Float(15.0),
+                Value::Float(4.0),
+                Value::Int(3),
+                Value::Boolean(true),
+            ],
+        )
+        .unwrap();
+    let mut call = |rva| {
+        let args = backend
+            .invoker()
+            .calls
+            .iter()
+            .find(|c| c.0 == rva)
+            .unwrap()
+            .1;
+        args.iter()
+            .flat_map(|c| c.to_le_bytes())
+            .collect::<Vec<u8>>()
+    };
+    // The wrappers load a 16-byte vector at +0x20 and the speed at +0x30.
+    let drive = call(0x044C9250);
+    assert_eq!(vector_at(&drive, 0x20), [100.0, -200.0, 30.0]);
+    assert_eq!(f32_at(&drive, 0x30), 20.0);
+    assert_eq!(i32_at(&drive, 0x38), 0x0010_0014);
+    assert_eq!(i32_at(&drive, 0x40), 6);
+    assert_eq!((f32_at(&drive, 0x48), f32_at(&drive, 0x50)), (5.0, 2.0));
+    assert_eq!((i32_at(&drive, 0x58), i32_at(&drive, 0x60)), (0, 1));
+    let straight = call(0x044C9390);
+    assert_eq!(vector_at(&straight, 0x20), [100.0, -200.0, 30.0]);
+    assert_eq!(
+        (f32_at(&straight, 0x30), f32_at(&straight, 0x38)),
+        (15.0, 4.0)
+    );
+    assert_eq!((i32_at(&straight, 0x40), i32_at(&straight, 0x48)), (3, 1));
 }
