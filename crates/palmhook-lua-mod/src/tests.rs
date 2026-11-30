@@ -2185,3 +2185,43 @@ fn the_exported_companion_loads_and_runs_lua_mods() {
     assert_eq!(last["mods"][0]["errors"], 1);
     assert_eq!(last["mods"][0]["state"], "running");
 }
+
+#[test]
+fn a_mod_saves_on_its_first_run_and_loads_after_a_reload() {
+    let mut rig = Rig::new("save");
+    let id = format!("saver-{}", std::process::id());
+    let data = crate::storage::data_dir(rig.dir.path(), &id);
+    let _ = std::fs::remove_dir_all(&data);
+    let source = r#"
+        local saved = vi.load("spot.json")
+        if saved then
+            local spot = json.decode(saved)
+            vi.log("loaded " .. tostring(vec3(spot.x, spot.y, spot.z)))
+        else
+            vi.save("spot.json", json.encode({ x = 1.5, y = -2, z = 3 }))
+            vi.log("saved")
+        end
+        local ok, message = pcall(vi.save, "../escape.json", "x")
+        assert(not ok and message:find("not a file name a mod may use", 1, true), message)
+        assert(vi.load("never-saved") == nil)
+        return nil
+    "#;
+    rig.add(&id, source);
+    rig.tick();
+    assert!(
+        rig.host.logged(&format!("{id}: saved")),
+        "{:?}",
+        rig.host.lines()
+    );
+    assert!(data.join("spot.json").is_file());
+    // An edit reloads the mod, which now finds what it saved.
+    rig.add(&id, &format!("{source}\n-- edited"));
+    rig.rescan();
+    rig.tick();
+    assert!(
+        rig.host.logged(&format!("{id}: loaded vec3(1.5, -2, 3)")),
+        "{:?}",
+        rig.host.lines()
+    );
+    let _ = std::fs::remove_dir_all(&data);
+}

@@ -173,6 +173,24 @@ vi.natives = natives
 ---@param text string
 function vi.log(text) end
 
+---Save text as a small file of this mod's own, replacing an older file of that name. Names are letters,
+---digits, `-`, `_` and one `.` (at most 64 characters); a file holds at most 1 MiB and a mod keeps at most
+---32 files. Files live in `lua-data/<mod id>` beside the Lua mods folder.
+---@param name string
+---@param text string
+---@return boolean
+function vi.save(name, text) end
+
+---The text this mod saved as `name`, or `nil` if there is none.
+---@param name string
+---@return string?
+function vi.load(name) end
+
+---Remove a file this mod saved. Whether there was one.
+---@param name string
+---@return boolean
+function vi.remove(name) end
+
 ---The case-insensitive 32-bit game hash of a name.
 ---@param name string
 ---@return integer

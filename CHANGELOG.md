@@ -7,6 +7,10 @@
 - The VIctory-NVIDIA adapter targets v2026.11.28.03 (`f4608f0`), which is v2026.11.28.01 plus an optional mouse-and-keyboard mode. Keys a mod captures are also kept from that mode. Setup now recognizes that release's `victory.exe`. v2026.11.29.01 is not supported: it has many reports of crashes and stalls upstream.
 - The VIctory-NVIDIA install guide warns that VIctory-NVIDIA's own `%LOCALAPPDATA%\victory\mods` folder is not Palmhook's.
 
+### Lua
+
+- Mods can keep data between runs: `vi.save(name, text)`, `vi.load(name)` and `vi.remove(name)` work on small files in the mod's own folder, `lua-data/<mod id>` beside the Lua mods folder. Names are plain file names, a file holds at most 1 MiB, and a mod keeps at most 32 files.
+
 ### Native explorer
 
 - 552 natives the scripts call only by hash now show a probable name (105 before), and 2,325 more show a community label describing them. Names from [openrage](https://github.com/ragetools/openrage) and the [scripthook-vi native database](https://github.com/modpapi/scripthook-vi) are added only when they sort inside the native's wrapper-order window, through the new `tools/merge_native_names.py`. Each shows its source and confidence. Every native with named neighbours also shows the two names its real name sorts between.

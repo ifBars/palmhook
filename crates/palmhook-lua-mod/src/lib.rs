@@ -17,6 +17,7 @@ mod definitions;
 mod engine;
 mod overlay;
 mod receipt;
+mod storage;
 #[cfg(test)]
 mod tests;
 

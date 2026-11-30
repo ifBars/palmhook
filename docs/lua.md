@@ -84,7 +84,25 @@ local back = json.decode(text)
 - `json.encode(value, { pretty = true })` indents the output.
 - Encoded output is limited to 4 MiB, and nesting to 128 levels.
 
-Mods cannot write files yet. Use the codecs to build text for `vi.log` or to pass data between parts of a mod.
+To keep data between runs, save it as a small file of the mod's own:
+
+```lua
+local saved = vi.load("spot.json")          -- nil on the first run
+if not saved then
+    vi.save("spot.json", json.encode({ x = here.x, y = here.y, z = here.z }))
+end
+```
+
+| Call | Does |
+| --- | --- |
+| `vi.save(name, text)` | Writes `text` as `name`, replacing an older file of that name. Returns `true`. |
+| `vi.load(name)` | Returns the saved text, or `nil` if there is none. |
+| `vi.remove(name)` | Removes the file. Returns whether there was one. |
+
+- Each mod has its own folder, `lua-data/<mod id>` beside the Lua mods folder (`mods/lua-data/<id>` with the usual layout). A mod cannot reach any other file.
+- Names are letters, digits, `-`, `_` and one `.`, at most 64 characters.
+- A file holds at most 1 MiB, and a mod keeps at most 32 files.
+- A save writes a temporary file and then replaces the old one, so a crash during a save never leaves half a file.
 
 ## Natives on `vi`
 

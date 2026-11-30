@@ -68,6 +68,8 @@ pub(crate) struct Shared {
     pub tick_native_calls: Cell<u32>,
     pub native_calls: Cell<u64>,
     pub native_errors: Cell<u64>,
+    /// This mod's data folder for `vi.save`/`vi.load` (`crate::storage`); `None`: no saving.
+    pub data: Option<std::path::PathBuf>,
 }
 
 impl Shared {
@@ -95,7 +97,14 @@ impl Shared {
             tick_native_calls: Cell::new(0),
             native_calls: Cell::new(0),
             native_errors: Cell::new(0),
+            data: None,
         }
+    }
+
+    /// The same, with `dir` as the mod's data folder.
+    pub(crate) fn with_data(mut self, dir: std::path::PathBuf) -> Self {
+        self.data = Some(dir);
+        self
     }
 
     /// Start a tick: forget the last tick's output and sample watched keys.
@@ -513,6 +522,45 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<(Table, Fu
                     .collect(),
             );
             Ok(())
+        })?,
+    )?;
+
+    // Small files of this mod's own (`crate::storage`): text in, text out.
+    let state = Rc::clone(shared);
+    vi.set(
+        "save",
+        lua.create_function(move |_, (name, text): (String, mlua::String)| {
+            let dir = state
+                .data
+                .as_deref()
+                .ok_or_else(|| Error::runtime("this host gives mods no data folder"))?;
+            crate::storage::save(dir, &name, &text.as_bytes()).map_err(Error::runtime)?;
+            Ok(true)
+        })?,
+    )?;
+    let state = Rc::clone(shared);
+    vi.set(
+        "load",
+        lua.create_function(move |lua, name: String| {
+            let dir = state
+                .data
+                .as_deref()
+                .ok_or_else(|| Error::runtime("this host gives mods no data folder"))?;
+            match crate::storage::load(dir, &name).map_err(Error::runtime)? {
+                Some(bytes) => Ok(Value::String(lua.create_string(&bytes)?)),
+                None => Ok(Value::Nil),
+            }
+        })?,
+    )?;
+    let state = Rc::clone(shared);
+    vi.set(
+        "remove",
+        lua.create_function(move |_, name: String| {
+            let dir = state
+                .data
+                .as_deref()
+                .ok_or_else(|| Error::runtime("this host gives mods no data folder"))?;
+            crate::storage::remove(dir, &name).map_err(Error::runtime)
         })?,
     )?;
 

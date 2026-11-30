@@ -508,13 +508,16 @@ impl Engine {
         source_kind: &str,
         host: &dyn HostPort,
     ) -> LoadedMod {
-        let shared = Rc::new(Shared::new(
-            script.id.clone(),
-            script.version.clone(),
-            self.host.clone(),
-            Rc::clone(&self.supported),
-            Rc::clone(&self.config.keys),
-        ));
+        let shared = Rc::new(
+            Shared::new(
+                script.id.clone(),
+                script.version.clone(),
+                self.host.clone(),
+                Rc::clone(&self.supported),
+                Rc::clone(&self.config.keys),
+            )
+            .with_data(crate::storage::data_dir(&self.config.dir, &script.id)),
+        );
         let loaded = (|| -> mlua::Result<Script> {
             let lua = sandbox::new_lua()?;
             sandbox::install_require(&lua, &script)?;
